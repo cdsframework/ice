@@ -1,6 +1,6 @@
 cds-engine:
   knowledge-base-definition-map:
-    '[https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0]':
+    '[https://terminology.cdsframework.org/PlanDefinition/ice-forecast]':
       code-systems:
         SUPPORTED_DISEASE_CONCEPT:
           name: SUPPORTED_DISEASE_CONCEPT
@@ -384,6 +384,16 @@ cds-engine:
                   valueCoding:
                     code: '52947006'
                     display: Japanese encephalitis virus disease
+                    system: http://snomed.info/sct
+                - code: reportable
+                  valueBoolean: false
+            - code: RABIES
+              display: Rabies
+              property:
+                - code: outboundCode
+                  valueCoding:
+                    code: '14168008'
+                    display: Rabies
                     system: http://snomed.info/sct
                 - code: reportable
                   valueBoolean: false

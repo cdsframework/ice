@@ -6,8 +6,31 @@ The vMR season code system is `2.16.840.1.113883.3.795.12.100.11`. The FHIR R6 s
 `seasons.json`](../../fhir/ice/seasons.json).
 
 ICE returns the season selected with a seasonal series, including its effective dates. The FHIR CodeSystem is maintained in
-`seasons.json` and contains these 13 season codes. Output behavior and fallback handling are described
+`seasons.json` and lists these 13 explicitly defined season codes. ICE also returns generated annual RSV and influenza codes, such
+as `RSV_20262027_SEASON` and `20262027_INFLUENZA_SEASON`, with inferred display names and their effective dates. These generated
+codes use the same code system and output structure. The maintained CodeSystem is a fragment because it does not enumerate
+the generated seasons. Output behavior and fallback handling are described
 in [Output Configuration](../configuration/output-configuration.md#series-information-and-doses-remaining).
+
+A fully specified season may also define a `recommendationStartDate`, which delays the recommended forecast date without changing
+the earliest forecast date or the season start used for season membership and dose validity. If it is absent, ICE uses the season
+start as the recommendation boundary. Configuration and override behavior are described in
+[Series and Season Overrides](../configuration/series-and-season-overrides.md#season-overrides).
+
+## Season Output Dates
+
+A season may define an inclusive `outputStartDate` and an optional `outputEndDate`. ICE still evaluates and forecasts against
+the season, but it omits the season from evaluation output when the administration date falls outside these dates, and from
+forecast output when the forecast date does (or the evaluation date, for a forecast without a date). The series is still
+returned. These dates suppress seasons that ICE derives
+for dates before the vaccine group's recommendations began, such as a default influenza season for a 1940 administration.
+
+| **Code Value**             | **Output Start** | **Output End** |
+|----------------------------|------------------|----------------|
+| `2009_H1N1_SEASON`         | 2009-10-01       | 2010-06-30     |
+| `DEFAULT_INFLUENZA_SEASON` | 2012-07-01       |                |
+| `COVID_19_DEC_2020_SEASON` | 2020-03-01       |                |
+| `RSV_DEFAULT_SEASON`       | 2023-10-01       |                |
 
 ## Season Codes
 

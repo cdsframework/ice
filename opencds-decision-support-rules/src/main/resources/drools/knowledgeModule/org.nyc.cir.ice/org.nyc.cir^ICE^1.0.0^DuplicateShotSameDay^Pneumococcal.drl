@@ -32,8 +32,8 @@ rule "Duplicate Shots/Same Day(Pneumococcal): If 2 childhood series shots are VA
 	auto-focus true
 	salience 5
 	when
-		$td : TargetDose(hasBeenEvaluated == true, status == DoseStatus.VALID, doseNumberInSeries <= 4)
-		$tdother : TargetDose(this != $td, administrationDate == $td.administrationDate, associatedTargetSeries == $td.associatedTargetSeries, hasBeenEvaluated == true, status == DoseStatus.VALID,
+		$td : TargetDose(associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", hasBeenEvaluated == true, status == DoseStatus.VALID, isDoseStatusOverridden() == false, doseNumberInSeries <= 4)
+		$tdother : TargetDose(this != $td, administrationDate == $td.administrationDate, associatedTargetSeries == $td.associatedTargetSeries, hasBeenEvaluated == true, status == DoseStatus.VALID, isDoseStatusOverridden() == false,
 			doseNumberInSeries == $td.doseNumberInSeries, administeredShotNumberInSeries > $td.administeredShotNumberInSeries, isDuplicateShotSameDayCheckCompleted() == false || $td.isDuplicateShotSameDayCheckCompleted() == false)
 		exists ICEFactTypeFinding(associatedTargetSeries == $td.associatedTargetSeries, iceResultFinding == SupportedFactConcept._PNEUMOCOCCAL_CHILD_SERIES_COMPLETE.conceptCodeValue)
         $ts : TargetSeries(this == $tdother.associatedTargetSeries)
@@ -76,8 +76,8 @@ rule "Duplicate Shots/Same Day Pneumococcal Rule: If PCV21 or PCV20 and a PPSV23
 	auto-focus true
 	salience 5
 	when
-		$td : TargetDose(status == DoseStatus.EVALUATION_NOT_STARTED, associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", administeredVaccine.cdsConceptName in ("VACCINE_CVX_327", "VACCINE_CVX_216"))
-		$tdother : 	TargetDose(status == DoseStatus.PRIMARY_SHOT_DETERMINATION_IN_PROCESS || status == DoseStatus.EVALUATION_IN_PROCESS, associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", administeredVaccine.cdsConceptName == "VACCINE_CVX_33",
+		$td : TargetDose(status == DoseStatus.EVALUATION_NOT_STARTED, isDoseStatusOverridden() == false, associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", administeredVaccine.cdsConceptName in ("VACCINE_CVX_327", "VACCINE_CVX_216"))
+		$tdother : 	TargetDose(status == DoseStatus.PRIMARY_SHOT_DETERMINATION_IN_PROCESS || status == DoseStatus.EVALUATION_IN_PROCESS, associatedTargetSeries == $td.associatedTargetSeries, isDoseStatusOverridden() == false, administeredVaccine.cdsConceptName == "VACCINE_CVX_33",
 			administrationDate == $td.administrationDate, doseNumberInSeries == 6, isDuplicateShotSameDayEvaluationOrderCompleted() == false || $td.isDuplicateShotSameDayEvaluationOrderCompleted() == false)
 	then
 		modify($td) {
@@ -97,8 +97,8 @@ rule "Duplicate Shots/Same Day Pneumococcal Rule: If PPSV23 and a PCV15, PCV13, 
 	auto-focus true
 	salience 5
 	when
-		$td : TargetDose(status == DoseStatus.EVALUATION_NOT_STARTED, associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", administeredVaccine.cdsConceptName == "VACCINE_CVX_33")
-		$tdother : 	TargetDose(status == DoseStatus.PRIMARY_SHOT_DETERMINATION_IN_PROCESS || status == DoseStatus.EVALUATION_IN_PROCESS, associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL",
+		$td : TargetDose(status == DoseStatus.EVALUATION_NOT_STARTED, isDoseStatusOverridden() == false, associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", administeredVaccine.cdsConceptName == "VACCINE_CVX_33")
+		$tdother : 	TargetDose(status == DoseStatus.PRIMARY_SHOT_DETERMINATION_IN_PROCESS || status == DoseStatus.EVALUATION_IN_PROCESS, associatedTargetSeries == $td.associatedTargetSeries, isDoseStatusOverridden() == false,
 			administeredVaccine.cdsConceptName in ("VACCINE_CVX_215", "VACCINE_CVX_133", "VACCINE_CVX_177", "VACCINE_CVX_100"), administrationDate == $td.administrationDate, doseNumberInSeries == 6,
 			isDuplicateShotSameDayEvaluationOrderCompleted() == false || $td.isDuplicateShotSameDayEvaluationOrderCompleted() == false)
 	then
@@ -119,8 +119,8 @@ rule "Duplicate Shots/Same Day Pneumococcal Rule: If PCV21 and and other vaccine
 	auto-focus true
 	salience 5
 	when
-		$td : TargetDose(status == DoseStatus.EVALUATION_NOT_STARTED, associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", administeredVaccine.cdsConceptName == "VACCINE_CVX_327")
-		$tdother : TargetDose(status == DoseStatus.PRIMARY_SHOT_DETERMINATION_IN_PROCESS || status == DoseStatus.EVALUATION_IN_PROCESS, associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", administeredVaccine.cdsConceptName != "VACCINE_CVX_327",
+		$td : TargetDose(status == DoseStatus.EVALUATION_NOT_STARTED, isDoseStatusOverridden() == false, associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", administeredVaccine.cdsConceptName == "VACCINE_CVX_327")
+		$tdother : TargetDose(status == DoseStatus.PRIMARY_SHOT_DETERMINATION_IN_PROCESS || status == DoseStatus.EVALUATION_IN_PROCESS, associatedTargetSeries == $td.associatedTargetSeries, isDoseStatusOverridden() == false, administeredVaccine.cdsConceptName != "VACCINE_CVX_327",
 			administrationDate == $td.administrationDate, isDuplicateShotSameDayEvaluationOrderCompleted() == false || $td.isDuplicateShotSameDayEvaluationOrderCompleted() == false)
 	then
 		modify($td) {
@@ -140,8 +140,8 @@ rule "Duplicate Shots/Same Day Pneumococcal Rule: If PCV20 and and other vaccine
 	auto-focus true
 	salience 5
 	when
-		$td : TargetDose(status == DoseStatus.EVALUATION_NOT_STARTED, associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", administeredVaccine.cdsConceptName == "VACCINE_CVX_216")
-		$tdother : 	TargetDose(status == DoseStatus.PRIMARY_SHOT_DETERMINATION_IN_PROCESS || status == DoseStatus.EVALUATION_IN_PROCESS, associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", administeredVaccine.cdsConceptName not in ("VACCINE_CVX_327", "VACCINE_CVX_216"),
+		$td : TargetDose(status == DoseStatus.EVALUATION_NOT_STARTED, isDoseStatusOverridden() == false, associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", administeredVaccine.cdsConceptName == "VACCINE_CVX_216")
+		$tdother : 	TargetDose(status == DoseStatus.PRIMARY_SHOT_DETERMINATION_IN_PROCESS || status == DoseStatus.EVALUATION_IN_PROCESS, associatedTargetSeries == $td.associatedTargetSeries, isDoseStatusOverridden() == false, administeredVaccine.cdsConceptName not in ("VACCINE_CVX_327", "VACCINE_CVX_216"),
 			administrationDate == $td.administrationDate, isDuplicateShotSameDayEvaluationOrderCompleted() == false || $td.isDuplicateShotSameDayEvaluationOrderCompleted() == false)
 	then
 		modify($td) {
@@ -161,8 +161,8 @@ rule "Duplicate Shots/Same Day Pneumococcal Rule: If PCV15 and PCV13, PCV10 or P
 	auto-focus true
 	salience 5
 	when
-		$td : TargetDose(status == DoseStatus.EVALUATION_NOT_STARTED, associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", administeredVaccine.cdsConceptName == "VACCINE_CVX_215")
-		$tdother : 	TargetDose(status == DoseStatus.PRIMARY_SHOT_DETERMINATION_IN_PROCESS || status == DoseStatus.EVALUATION_IN_PROCESS, associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", administeredVaccine.cdsConceptName not in ("VACCINE_CVX_327", "VACCINE_CVX_216", "VACCINE_CVX_215"),
+		$td : TargetDose(status == DoseStatus.EVALUATION_NOT_STARTED, isDoseStatusOverridden() == false, associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", administeredVaccine.cdsConceptName == "VACCINE_CVX_215")
+		$tdother : 	TargetDose(status == DoseStatus.PRIMARY_SHOT_DETERMINATION_IN_PROCESS || status == DoseStatus.EVALUATION_IN_PROCESS, associatedTargetSeries == $td.associatedTargetSeries, isDoseStatusOverridden() == false, administeredVaccine.cdsConceptName not in ("VACCINE_CVX_327", "VACCINE_CVX_216", "VACCINE_CVX_215"),
 			administrationDate == $td.administrationDate, isDuplicateShotSameDayEvaluationOrderCompleted() == false || $td.isDuplicateShotSameDayEvaluationOrderCompleted() == false)
 	then
 		modify($td) {
@@ -269,7 +269,6 @@ rule "Duplicate Shots/Same Day Pneumococcal Rule: If PCV15 dose and a PCV13, PCV
 		modify($tdother) {
 			setStatus(DoseStatus.INVALID),
 			removeAllEvaluationReasonsFromAllReasonSets(),
-			removeAllEvaluationReasonsFromAllReasonSets(),
 			addInvalidReason(BaseDataEvaluationReason._DUPLICATE_SAME_DAY_REASON.getCdsListItemName()),
 			setDuplicateShotSameDayCheckCompleted(true)
 		};
@@ -293,7 +292,6 @@ rule "Duplicate Shots/Same Day Pneumococcal Rule: If PCV13 dose and a PCV10 are 
 		};
 		modify($tdother) {
 			setStatus(DoseStatus.INVALID),
-			removeAllEvaluationReasonsFromAllReasonSets(),
 			removeAllEvaluationReasonsFromAllReasonSets(),
 			addInvalidReason(BaseDataEvaluationReason._DUPLICATE_SAME_DAY_REASON.getCdsListItemName()),
 			setDuplicateShotSameDayCheckCompleted(true)

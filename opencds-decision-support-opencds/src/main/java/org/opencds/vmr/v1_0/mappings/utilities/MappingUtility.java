@@ -10,6 +10,9 @@ import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.ResolverStyle;
 import java.time.format.SignStyle;
 import java.time.temporal.ChronoField;
+import java.time.temporal.TemporalAccessor;
+import java.time.zone.ZoneOffsetTransition;
+import java.time.zone.ZoneRules;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
@@ -55,65 +58,72 @@ import lombok.extern.slf4j.Slf4j;
 @UtilityClass
 public class MappingUtility
 {
-    public static final CD OPENCDS_NO_INFORMATION = setNoInfo();
     private static final DateTimeFormatter DATE_TIME_FORMATTER_OUT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss.SSSZ");
-    private static final DateTimeFormatter FLEXIBLE_PARSER = new DateTimeFormatterBuilder().appendValue(ChronoField.YEAR, 4)
-            .optionalStart()
-            .appendLiteral('-')
-            .optionalEnd()
-            .optionalStart()
-            .appendValue(ChronoField.MONTH_OF_YEAR, 1, 2, SignStyle.NOT_NEGATIVE)
-            .optionalStart()
-            .appendLiteral('-')
-            .optionalEnd()
-            .optionalStart()
-            .appendValue(ChronoField.DAY_OF_MONTH, 1, 2, SignStyle.NOT_NEGATIVE)
-            .optionalStart()
-            .optionalStart()
-            .appendLiteral('T')
-            .optionalEnd()
-            .optionalStart()
-            .appendLiteral(' ')
-            .optionalEnd()
-            .appendValue(ChronoField.HOUR_OF_DAY, 1, 2, SignStyle.NOT_NEGATIVE)
-            .optionalStart()
-            .appendLiteral(':')
-            .optionalEnd()
-            .optionalStart()
-            .appendValue(ChronoField.MINUTE_OF_HOUR, 1, 2, SignStyle.NOT_NEGATIVE)
-            .optionalStart()
-            .appendLiteral(':')
-            .optionalEnd()
-            .optionalStart()
-            .appendValue(ChronoField.SECOND_OF_MINUTE, 1, 2, SignStyle.NOT_NEGATIVE)
-            .optionalStart()
-            .appendFraction(ChronoField.NANO_OF_SECOND, 1, 9, true)
-            .optionalEnd()
-            .optionalEnd()
-            .optionalEnd()
-            .optionalEnd()
-            .optionalEnd()
-            .optionalEnd()
-            .optionalStart()
-            .appendOffset("+HH:MM", "Z")
-            .optionalEnd()
-            .optionalStart()
-            .appendOffset("+HHMM", "Z")
-            .optionalEnd()
-            .parseDefaulting(ChronoField.MONTH_OF_YEAR, 1)
-            .parseDefaulting(ChronoField.DAY_OF_MONTH, 1)
-            .parseDefaulting(ChronoField.HOUR_OF_DAY, 0)
-            .parseDefaulting(ChronoField.MINUTE_OF_HOUR, 0)
-            .parseDefaulting(ChronoField.SECOND_OF_MINUTE, 0)
-            .toFormatter()
-            .withResolverStyle(ResolverStyle.SMART);
+    private static final DateTimeFormatter FLEXIBLE_PARSER = flexibleParser(true);
+    // Leaves the hour unset when the value has none, which identifies a date-only value.
+    private static final DateTimeFormatter EXPLICIT_TIME_PARSER = flexibleParser(false);
 
-    private static CD setNoInfo()
+    private static DateTimeFormatter flexibleParser(final boolean defaultHour)
     {
-        final CD noInfo = new CD();
-        noInfo.setCodeSystem("");
-        noInfo.setCode("");
-        return noInfo;
+        final DateTimeFormatterBuilder builder = new DateTimeFormatterBuilder().appendValue(ChronoField.YEAR, 4)
+                .optionalStart()
+                .appendLiteral('-')
+                .optionalEnd()
+                .optionalStart()
+                .appendValue(ChronoField.MONTH_OF_YEAR, 1, 2, SignStyle.NOT_NEGATIVE)
+                .optionalStart()
+                .appendLiteral('-')
+                .optionalEnd()
+                .optionalStart()
+                .appendValue(ChronoField.DAY_OF_MONTH, 1, 2, SignStyle.NOT_NEGATIVE)
+                .optionalStart()
+                .optionalStart()
+                .appendLiteral('T')
+                .optionalEnd()
+                .optionalStart()
+                .appendLiteral(' ')
+                .optionalEnd()
+                .appendValue(ChronoField.HOUR_OF_DAY, 1, 2, SignStyle.NOT_NEGATIVE)
+                .optionalStart()
+                .appendLiteral(':')
+                .optionalEnd()
+                .optionalStart()
+                .appendValue(ChronoField.MINUTE_OF_HOUR, 1, 2, SignStyle.NOT_NEGATIVE)
+                .optionalStart()
+                .appendLiteral(':')
+                .optionalEnd()
+                .optionalStart()
+                .appendValue(ChronoField.SECOND_OF_MINUTE, 1, 2, SignStyle.NOT_NEGATIVE)
+                .optionalStart()
+                .appendFraction(ChronoField.NANO_OF_SECOND, 1, 9, true)
+                .optionalEnd()
+                .optionalEnd()
+                .optionalEnd()
+                .optionalEnd()
+                .optionalEnd()
+                .optionalEnd()
+                .optionalStart()
+                .appendOffset("+HH:MM", "Z")
+                .optionalEnd()
+                .optionalStart()
+                .appendOffset("+HHMM", "Z")
+                .optionalEnd()
+                .parseDefaulting(ChronoField.MONTH_OF_YEAR, 1)
+                .parseDefaulting(ChronoField.DAY_OF_MONTH, 1)
+                .parseDefaulting(ChronoField.MINUTE_OF_HOUR, 0)
+                .parseDefaulting(ChronoField.SECOND_OF_MINUTE, 0);
+        if (defaultHour)
+            builder.parseDefaulting(ChronoField.HOUR_OF_DAY, 0);
+
+        return builder.toFormatter().withResolverStyle(ResolverStyle.SMART);
+    }
+
+    /**
+     * Returns a new instance on each call, so a change to one value cannot leak into another fact or request.
+     */
+    public static CD newNoInformation()
+    {
+        return CD.builder().codeSystem("").code("").build();
     }
 
     public static org.opencds.vmr.v1_0.schema.ANY aNYInternal2ANY(final ANY pANY)
@@ -438,7 +448,7 @@ public class MappingUtility
                 (cdSchema.getOriginalText() == null) || ("".equals(cdSchema.getOriginalText()))) && (
                 (cdSchema.getCodeSystem() == null) || ("".equals(cdSchema.getCodeSystem())))))
         {
-            return OPENCDS_NO_INFORMATION;
+            return newNoInformation();
         }
 
         final CD cd = new CD();
@@ -724,6 +734,83 @@ public class MappingUtility
         log.error("Could not parse date: {}", dateAsString);
 
         throw new RuntimeException("Could not parse date: " + dateAsString);
+    }
+
+    // Keep the response format, but only recover time from inputs that actually supplied it.
+    public static org.opencds.vmr.v1_0.schema.IVLTS formatExplicitTimestamps(final org.opencds.vmr.v1_0.schema.IVLTS interval)
+    {
+        final TemporalAccessor low = parseExplicitTime(interval.getLow());
+        final TemporalAccessor high = parseExplicitTime(interval.getHigh());
+        final List<OffsetDateTime> lowCandidates = offsetCandidates(low);
+        final List<OffsetDateTime> highCandidates = offsetCandidates(high);
+
+        // Try the preferred offsets first. An explicit sender offset has no alternative.
+        for (final OffsetDateTime lowCandidate : lowCandidates)
+        {
+            for (final OffsetDateTime highCandidate : highCandidates)
+            {
+                if (!lowCandidate.isAfter(highCandidate))
+                    return explicitTimestamps(lowCandidate, highCandidate);
+            }
+        }
+
+        return explicitTimestamps(lowCandidates.isEmpty() ? null : lowCandidates.getFirst(),
+                highCandidates.isEmpty() ? null : highCandidates.getFirst());
+    }
+
+    private static org.opencds.vmr.v1_0.schema.IVLTS explicitTimestamps(final OffsetDateTime low, final OffsetDateTime high)
+    {
+        final org.opencds.vmr.v1_0.schema.IVLTS timestamps = new org.opencds.vmr.v1_0.schema.IVLTS();
+        if (low != null)
+            timestamps.setLow(DATE_TIME_FORMATTER_OUT.format(low));
+        if (high != null)
+            timestamps.setHigh(DATE_TIME_FORMATTER_OUT.format(high));
+
+        return timestamps;
+    }
+
+    public static boolean isTimestampIntervalReversed(final String low, final String high)
+    {
+        return low != null && high != null && OffsetDateTime.parse(low, DATE_TIME_FORMATTER_OUT)
+                .isAfter(OffsetDateTime.parse(high, DATE_TIME_FORMATTER_OUT));
+    }
+
+    private static TemporalAccessor parseExplicitTime(final String value)
+    {
+        if (value == null || value.isEmpty() || "null".equals(value))
+            return null;
+
+        final TemporalAccessor parsed;
+        try
+        {
+            parsed = EXPLICIT_TIME_PARSER.parse(value);
+        }
+        catch (final DateTimeException ignored)
+        {
+            // The stricter date-only formats accept values this parser does not, and those carry no time.
+            return null;
+        }
+
+        return parsed.isSupported(ChronoField.HOUR_OF_DAY) ? parsed : null;
+    }
+
+    private static List<OffsetDateTime> offsetCandidates(final TemporalAccessor parsed)
+    {
+        if (parsed == null)
+            return List.of();
+
+        if (parsed.isSupported(ChronoField.OFFSET_SECONDS))
+            return List.of(OffsetDateTime.from(parsed));
+
+        final LocalDateTime timestamp = LocalDateTime.from(parsed);
+        final ZoneRules rules = ZoneId.systemDefault().getRules();
+        final OffsetDateTime preferred = timestamp.atOffset(rules.getOffset(timestamp));
+        final ZoneOffsetTransition transition = rules.getTransition(timestamp);
+        if (transition == null)
+            return List.of(preferred);
+
+        // Keep the clock digits and prefer the pre-transition offset in both a gap and an overlap.
+        return List.of(preferred, timestamp.atOffset(transition.getOffsetAfter()));
     }
 
     private static String getDateAsString(final LocalDate date)

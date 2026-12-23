@@ -65,8 +65,8 @@ public class SeriesRules
         lSR.seriesGroupToTransitionTo = pSR.seriesGroupToTransitionTo;
         lSR.vaccineGroupConcept = CdsConcept.constructDeepCopyOfCdsConceptObject(pSR.getVaccineGroupConcept());
         lSR.numberOfDosesInSeries = pSR.numberOfDosesInSeries;
-        lSR.seriesStartAge = TimePeriod.constructDeepCopyOfTimePeriodObject(pSR.seriesStartAge);
-        lSR.seriesEndAge = TimePeriod.constructDeepCopyOfTimePeriodObject(pSR.seriesEndAge);
+        lSR.seriesStartAge = pSR.seriesStartAge;
+        lSR.seriesEndAge = pSR.seriesEndAge;
         lSR.recurringDosesOccurAfterSeriesComplete = pSR.recurringDosesOccurAfterSeriesComplete;
         lSR.doseNumberCalculationBasedOnDiseasesTargetedByVaccinesAdministered =
                 pSR.doseNumberCalculationBasedOnDiseasesTargetedByVaccinesAdministered;

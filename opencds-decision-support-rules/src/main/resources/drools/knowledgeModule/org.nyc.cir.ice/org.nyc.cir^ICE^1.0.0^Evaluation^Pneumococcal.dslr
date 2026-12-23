@@ -207,7 +207,6 @@ rule "Pneumococcal Adult: If a PPSV23 is administered for dose 1 of the Adult se
 			- the series that the shot belongs to is not complete
 			- the dose number in the Series is == 7
 			- the vaccine administered not a member of ("VACCINE_CVX_215", "VACCINE_CVX_216", "VACCINE_CVX_327", "VACCINE_CVX_133")
-			- make note of the administered vaccine as $vaccineAdministered
 			- make note of the date this shot was administered as $currentShotDate
 			- make note of the associated series as $associatedTargetSeries
 		There is an administered shot $priorShot
@@ -307,14 +306,13 @@ rule "Pneumococcal Adult: If a PPSV23 dose was previously administered at >= 65 
 			- the dose number in the Series is >= 6
 			- that has already been evaluated and whose shot validity is VALID
 			- the vaccine administered is "VACCINE_CVX_33"
-			- make note of the dose number as $doseNumber
 			- make note of the date this shot was administered as $administrationDate
 			- make note of the Associated Series as $associatedTargetSeries
 		There is an administered shot $priorShot
 			- the shot belongs to the series $associatedTargetSeries
 			- that has already been evaluated and whose shot validity is VALID or ACCEPTED
 			- the dose number in the Series is >= 6
-			- the vaccine administered a member of ("VACCINE_CVX_321", "VACCINE_CVX_215", "VACCINE_CVX_216", "VACCINE_CVX_133")
+			- the vaccine administered a member of ("VACCINE_CVX_327", "VACCINE_CVX_215", "VACCINE_CVX_216", "VACCINE_CVX_133")
 		The patient information $oEvaluatedPerson must be known to complete writing this rule
 			- make note of the patient's birthdate as $birthdate
 		Confirm elapsed time between $birthdate and $administrationDate >= "65y"
@@ -335,7 +333,7 @@ end
  * Adult Series: PCV 7 Rule #1 - this vaccine allowable check must occur before the other vaccine allowable checks (accomplished via
  * salience)
  */
-rule "Pneumococcal Adult Series: Evaluate PCV7 shot (CVX 100) as Accepted with a reason code of VACCINE_NOT_ALLOWED if >= 19 years of age"
+rule "Pneumococcal Adult Series: Evaluate PCV7 shot (CVX 100) as Accepted with a reason code of VACCINE_NOT_ALLOWED if >= 5 years of age"
 	dialect "mvel"
 	ruleflow-group "HistoryEvaluation^customEvaluationRule"
 	activation-group "allowableVaccineCheck"
@@ -360,7 +358,7 @@ end
 /**
  * Adult Series: PCV 7 Rule #2
  */
-rule "Pneumococcal Adult Series: Note that the Absolute Minimum interval from PCV7 = 0d by marking the shot Ignored if >= 19 years of age"
+rule "Pneumococcal Adult Series: Note that the Absolute Minimum interval from PCV7 = 0d by marking the shot Ignored if >= 5 years of age"
 	dialect "mvel"
 	ruleflow-group "HistoryEvaluation^customEvaluationRule"
 	salience 101
@@ -373,7 +371,7 @@ rule "Pneumococcal Adult Series: Note that the Absolute Minimum interval from PC
 			- make note of the associated series as $associatedTargetSeries
 		The patient information $oEvaluatedPerson must be known to complete writing this rule
 			- make note of the patient's birthdate as $dtBirthDate
-		Confirm elapsed time between $dtBirthDate and $administrationDate >= "19y"
+		Confirm elapsed time between $dtBirthDate and $administrationDate >= "5y"
 	then
 		Mark the shot $currentShot as Ignored
 		Record that this dose rule was processed for the TargetDose $currentShot
@@ -554,7 +552,6 @@ rule "Pneumococcal: Note completion of child series if the patient has received 
 			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL" and the Series with name "SUPPORTED_SERIES.PNEUMOCOCCAL_SERIES"
 			- the dose number in the series is == 4
 			- that has already been evaluated and whose Shot Validity is VALID
-			- make note of the date this shot was administered as $administrationDate
 			- make note of the associated series as $targetSeries
 		There does not exist an IceFact
 			- that has finding SupportedFactConcept._PNEUMOCOCCAL_CHILD_SERIES_COMPLETE.conceptCodeValue
@@ -617,7 +614,6 @@ rule "Pneumococcal Child Series: Evaluate PCV Shot as Valid if Patient < 5yrs, i
 	when
 		Confirm elapsed time between $previousAdministrationDate and $administrationDate >= "52d"
 	then
-		Include the reason for shot $currentShotValid Valid
 		Record that this dose rule was processed for the TargetDose $currentShot
 		Log that this dose rule fired for the dose $currentShot in the Series $targetSeries
 end

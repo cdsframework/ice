@@ -90,12 +90,12 @@ rule "Mpox: If a booster dose is administered, evaluate the shot as Valid"
 		There is an administered shot $currentShot that needs to be evaluated
 			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.MPOX"
 			- the Series that the shot belongs to is complete
-			- the Series that the shot belongs to is complete
 			- make note of the administered shot number as $currentShotNumber
 			- make note of the associated series as $associatedTargetSeries
 		There is a Series $targetSeries identified by $associatedTargetSeries
 			- make note of the dose number after which the Series was marked complete as $doseNumberAfterWhichComplete
 		There is an administered shot $previousDoseWhichCompletesSeries
+			- the shot belongs to the series $associatedTargetSeries
 			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.MPOX"
 			- the administered shot number is == $currentShotNumber-1
 			- that has already been evaluated and whose shot validity is VALID
@@ -120,10 +120,12 @@ rule "Mpox: If a shot, VACCINE_CVX_75 or VACCINE_CVX_105, is evaluated as Invali
 			- the collection $collectionOfStrReasons contains "EVALUATION_REASON_CONCEPT.TOO_EARLY_LIVE_VIRUS"
 			- the size of the collection $collectionOfStrReasons is == 1
 			- make note of the Associated Series as $associatedTargetSeries
+			- make note of the date this shot was administered as $currentShotDate
 		There is an administered shot $previousShot
 			- the Shot belongs to the series $associatedTargetSeries
 			- that has already been evaluated and whose shot validity status is VALID
 			- the vaccine administered is "VACCINE_CVX_206"
+			- the administration date of the shot is < $currentShotDate
 	then
 		Set the shot status of $administeredShot to Valid
 		Remove all evaluation reasons from shot $administeredShot
@@ -138,7 +140,6 @@ rule "Mpox: If additional shots are administered after booster shot, evaluated t
 	when
 		There is an administered shot $administeredShot
 			- the shot belongs to the vaccine group "VACCINE_GROUP_CONCEPT.MPOX"
-			- the series that the shot belongs to is Complete
 			- the series that the shot belongs to is Complete
 			- that has already been evaluated and whose Shot Validity Status is VALID
 			- make note of the Associated Series as $associatedTargetSeries

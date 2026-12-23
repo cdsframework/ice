@@ -101,48 +101,48 @@ public final class SupportingDataOpenApiExamples
                                                              }
                                                            }""";
 
-    public static final String MODULE_PLAN_DEFINITIONS_RESPONSE = """
-                                                                  [
-                                                                    {
-                                                                      "id": "ice-forecast",
-                                                                      "resourceType": "PlanDefinition",
-                                                                      "url": "https://terminology.cdsframework.org/PlanDefinition/ice-forecast",
-                                                                      "identifier": [
-                                                                        {
-                                                                          "system": "https://terminology.cdsframework.org/ice/identifiers/knowledge-bases",
-                                                                          "value": "org.nyc.cir^ICE^1.0.0"
-                                                                        }
-                                                                      ],
-                                                                      "version": "1.0.0",
-                                                                      "versionAlgorithmString": "semver",
-                                                                      "name": "IceForecast",
-                                                                      "title": "ICE Immunization Forecast",
-                                                                      "type": {
-                                                                        "coding": [
-                                                                          {
-                                                                            "system": "http://terminology.hl7.org/CodeSystem/plan-definition-type",
-                                                                            "code": "eca-rule",
-                                                                            "display": "ECA Rule"
-                                                                          }
-                                                                        ],
-                                                                        "text": "Clinical decision support rule"
-                                                                      },
-                                                                      "status": "active",
-                                                                      "experimental": false,
-                                                                      "date": "2026-04-22",
-                                                                      "publisher": "CDS Framework",
-                                                                      "contact": [
-                                                                        {
-                                                                          "name": "CDS Framework"
-                                                                        }
-                                                                      ],
-                                                                      "description": "PlanDefinition representing the ICE immunization forecasting module used by the CDS Framework FHIR immunization forecast operation.",
-                                                                      "purpose": "Provides the canonical knowledge base identity used for ICE immunization forecasting results.",
-                                                                      "library": [
-                                                                        "https://terminology.cdsframework.org/ice/Library/ice-forecast-logic|1.0.0"
-                                                                      ]
-                                                                    }
-                                                                  ]""";
+    public static final String KNOWLEDGE_BASE_PLAN_DEFINITIONS_RESPONSE = """
+                                                                          [
+                                                                            {
+                                                                              "id": "ice-forecast",
+                                                                              "resourceType": "PlanDefinition",
+                                                                              "url": "https://terminology.cdsframework.org/PlanDefinition/ice-forecast",
+                                                                              "identifier": [
+                                                                                {
+                                                                                  "system": "https://terminology.cdsframework.org/ice/identifiers/knowledge-bases",
+                                                                                  "value": "org.nyc.cir^ICE^1.0.0"
+                                                                                }
+                                                                              ],
+                                                                              "version": "2.62.1",
+                                                                              "versionAlgorithmString": "semver",
+                                                                              "name": "IceForecast",
+                                                                              "title": "ICE Immunization Forecast",
+                                                                              "type": {
+                                                                                "coding": [
+                                                                                  {
+                                                                                    "system": "http://terminology.hl7.org/CodeSystem/plan-definition-type",
+                                                                                    "code": "eca-rule",
+                                                                                    "display": "ECA Rule"
+                                                                                  }
+                                                                                ],
+                                                                                "text": "Clinical decision support rule"
+                                                                              },
+                                                                              "status": "active",
+                                                                              "experimental": false,
+                                                                              "date": "2026-04-22",
+                                                                              "publisher": "CDS Framework",
+                                                                              "contact": [
+                                                                                {
+                                                                                  "name": "CDS Framework"
+                                                                                }
+                                                                              ],
+                                                                              "description": "PlanDefinition representing the ICE immunization forecasting module used by the CDS Framework FHIR immunization forecast operation.",
+                                                                              "purpose": "Provides the canonical knowledge base identity used for ICE immunization forecasting results.",
+                                                                              "library": [
+                                                                                "https://terminology.cdsframework.org/ice/Library/ice-forecast-logic|2.62.1"
+                                                                              ]
+                                                                            }
+                                                                          ]""";
 
     public static final String CODE_SYSTEM_RESPONSE = """
                                                       {
@@ -167,6 +167,14 @@ public final class SupportingDataOpenApiExamples
                                                           {
                                                             "code": "supported",
                                                             "type": "boolean"
+                                                          },
+                                                          {
+                                                            "code": "customName",
+                                                            "type": "string"
+                                                          },
+                                                          {
+                                                            "code": "brandName",
+                                                            "type": "string"
                                                           }
                                                         ],
                                                         "concept": [
@@ -174,6 +182,14 @@ public final class SupportingDataOpenApiExamples
                                                             "code": "21",
                                                             "display": "varicella",
                                                             "property": [
+                                                              {
+                                                                "code": "customName",
+                                                                "valueString": "Varicella"
+                                                              },
+                                                              {
+                                                                "code": "brandName",
+                                                                "valueString": "VARIVAX"
+                                                              },
                                                               {
                                                                 "code": "conceptMapping",
                                                                 "valueCoding": {

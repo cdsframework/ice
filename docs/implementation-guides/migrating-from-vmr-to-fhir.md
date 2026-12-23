@@ -102,11 +102,11 @@ SOAP/vMR integration was intentionally using the request-level override.
 
 ### Disease immunity and contextual conditions
 
-SOAP/vMR integrations represent disease immunity and related context through
-vMR disease-immunity observation results. The FHIR request uses repeating
+SOAP/vMR integrations can represent disease immunity through legacy
+disease/source observation results or direct IVCI contextual-condition observations. The FHIR request uses repeating
 contextual-condition `observation` parameters. These observations use an IVCI
-contextual-condition code and `valueDateTime`; ICE maps the supported IVCI
-code to its internal disease and disease-immunity-source concepts.
+contextual-condition code and `valueDateTime`; ICE carries the IVCI code directly
+into vMR and maps it to a combined disease-and-source concept for immunity processing.
 
 The client should send the supported contextual-condition representation, not
 an ICE-translated disease or immunity-source value in place of the IVCI input.
@@ -237,7 +237,10 @@ vaccine-group-rules-artifact extensions. Series and season use native
 extension retains only selection type. Schedule authority uses the native
 `ImmunizationRecommendation.recommendation.authority` array (`0..*`). Evaluation
 `authority` is also an optional array. Multiple authorities share the same backbone
-or evaluation; even one authority uses an array. Review the
+or evaluation. Even one authority uses an array. ICE omits authorities when
+the assessment date differs from the server's current date. A series can also
+appear without a season outside the [season output dates](../reference/season.md#season-output-dates).
+Review the
 effective deployment settings in [Output Configuration](../configuration/output-configuration.md)
 and the exact FHIR representations in the [FHIR R6 Implementation
 Guide](ICE-FHIR-R6-Implementation-Guide.md). Series and season behavior itself

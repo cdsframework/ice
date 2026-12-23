@@ -11,7 +11,6 @@ import java.util.Map;
 import org.cdsframework.fhir.AdministrativeGender;
 import org.cdsframework.fhir.CodeSystem;
 import org.cdsframework.fhir.CodeSystemConcept;
-import org.cdsframework.fhir.CodeSystemConceptProperty;
 import org.cdsframework.fhir.CodeSystemContentModeEnum;
 import org.cdsframework.fhir.CodeableConcept;
 import org.cdsframework.fhir.Coding;
@@ -37,7 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
 class VmrConversionComponentCodeSystemReverseMappingTest
 {
     private static final String KM_ID = "org.nyc.cir^ICE^1.0.0";
-    private static final String KNOWLEDGE_BASE = "https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0";
+    private static final String KNOWLEDGE_BASE = "https://terminology.cdsframework.org/PlanDefinition/ice-forecast";
 
     private static CdsEngineProperties createCdsEngineProperties()
     {
@@ -127,22 +126,6 @@ class VmrConversionComponentCodeSystemReverseMappingTest
                 .concept(CodeSystemConcept.builder()
                         .code("018")
                         .display("Laboratory Evidence of Immunity or confirmation of Hepatitis A disease")
-                        .property(CodeSystemConceptProperty.builder()
-                                .code("observationFocus")
-                                .valueCoding(Coding.builder()
-                                        .code("40468003")
-                                        .display("Viral hepatitis, type A")
-                                        .system("http://snomed.info/sct")
-                                        .build())
-                                .build())
-                        .property(CodeSystemConceptProperty.builder()
-                                .code("observationValue")
-                                .valueCoding(Coding.builder()
-                                        .code("DISEASE_DOCUMENTED")
-                                        .display("Disease Documented")
-                                        .system("https://terminology.cdsframework.org/ice/disease-immunity-source")
-                                        .build())
-                                .build())
                         .build())
                 .build(), "SUPPORTED_VACCINES", CodeSystem.builder()
                 .name("SUPPORTED_VACCINES")
@@ -232,7 +215,7 @@ class VmrConversionComponentCodeSystemReverseMappingTest
         final SupportingDataService supportingDataService = new SupportingDataService(createCdsEngineProperties(), iceProperties);
         final VmrConversionComponent vmrConversionComponent = createVmrConversionComponent(supportingDataService, iceProperties);
 
-        final Parameters request = createRequest("https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0");
+        final Parameters request = createRequest("https://terminology.cdsframework.org/PlanDefinition/ice-forecast|latest");
 
         final var evaluateAtSpecifiedTime = vmrConversionComponent.convertToEvaluateAtSpecifiedTime(request);
         final byte[] payload = evaluateAtSpecifiedTime.getEvaluationRequest()
@@ -251,7 +234,7 @@ class VmrConversionComponentCodeSystemReverseMappingTest
     }
 
     @Test
-    void mapsContextualConditionToDiseaseDocumentedObservation()
+    void preservesContextualConditionCodeInVmrObservation()
     {
         final IceProperties iceProperties = createIceProperties();
         final SupportingDataService supportingDataService = new SupportingDataService(createCdsEngineProperties(), iceProperties);
@@ -295,10 +278,12 @@ class VmrConversionComponentCodeSystemReverseMappingTest
                 .getFirst();
         final String xml = new String(payload, StandardCharsets.UTF_8);
 
-        assertTrue(xml.contains("code=\"40468003\""));
-        assertTrue(xml.contains("codeSystem=\"2.16.840.1.113883.6.96\""));
-        assertTrue(xml.contains("code=\"DISEASE_DOCUMENTED\""));
-        assertTrue(xml.contains("codeSystem=\"2.16.840.1.113883.3.795.12.100.8\""));
+        assertTrue(xml.contains("code=\"018\""));
+        assertTrue(xml.contains("codeSystem=\"2.16.840.1.113883.3.795.12.100.52\""));
+        assertFalse(xml.contains("code=\"40468003\""));
+        assertFalse(xml.contains("code=\"DISEASE_DOCUMENTED\""));
+        assertFalse(xml.contains("code=\"PROOF_OF_IMMUNITY\""));
+        assertTrue(xml.contains("20080810"));
     }
 
     @Test
@@ -469,7 +454,7 @@ class VmrConversionComponentCodeSystemReverseMappingTest
                 .parameter(ParametersParameter.builder().name("assessmentDate").valueDate("2026-04-04").build())
                 .parameter(ParametersParameter.builder()
                         .name("knowledgeBase")
-                        .valueCanonical("https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0")
+                        .valueCanonical("https://terminology.cdsframework.org/PlanDefinition/ice-forecast|latest")
                         .build())
                 .parameter(ParametersParameter.builder()
                         .name("patient")
@@ -538,7 +523,7 @@ class VmrConversionComponentCodeSystemReverseMappingTest
                 .parameter(ParametersParameter.builder().name("assessmentDate").valueDate("2026-04-04").build())
                 .parameter(ParametersParameter.builder()
                         .name("knowledgeBase")
-                        .valueCanonical("https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0")
+                        .valueCanonical("https://terminology.cdsframework.org/PlanDefinition/ice-forecast|latest")
                         .build())
                 .parameter(ParametersParameter.builder()
                         .name("patient")
@@ -649,7 +634,7 @@ class VmrConversionComponentCodeSystemReverseMappingTest
                 .parameter(ParametersParameter.builder().name("assessmentDate").valueDate("2026-04-04").build())
                 .parameter(ParametersParameter.builder()
                         .name("knowledgeBase")
-                        .valueCanonical("https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0")
+                        .valueCanonical("https://terminology.cdsframework.org/PlanDefinition/ice-forecast|latest")
                         .build())
                 .parameter(ParametersParameter.builder()
                         .name("patient")

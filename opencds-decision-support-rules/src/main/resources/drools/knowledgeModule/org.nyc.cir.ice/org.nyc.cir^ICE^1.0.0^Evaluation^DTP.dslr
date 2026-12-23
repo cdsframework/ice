@@ -84,7 +84,6 @@ rule "DTP: Evaluate recurring Td as valid if Td (age) evaluation criteria is met
 			- that has finding SupportedFactConcept._ADOLESCENT_TDAP_COMPLETED.conceptCodeValue
 			- that has Associated Series $targetSeries
 	then
-		Include the reason for shot $currentShot Valid
 		Record that this dose rule was processed for the TargetDose $currentShot
 		Log that this dose rule fired for the dose $currentShot in the Series $targetSeries
 end
@@ -100,7 +99,6 @@ rule "DTP: Evaluate recurring Td as valid if Td (interval) evaluation criteria i
 	when
 
 	then
-		Include the reason for shot $currentShot Valid
 		Record that this dose rule was processed for the TargetDose $currentShot
 		Log that this dose rule fired for the dose $currentShot in the Series $targetSeries
 end
@@ -116,7 +114,6 @@ rule "DTP: Override default series rule that evaluates extra Td shots in the ser
 	when
 
 	then
-		Include the reason for shot $currentShot Valid
 		Record that this dose rule was processed for the TargetDose $currentShot
 		Log that this dose rule fired for the dose $currentShot in the Series $targetSeries
 end
@@ -164,7 +161,6 @@ rule "DTP: Evaluate First Adolescent Tdap Shot based on Age >= 7yrs and < 10yrs"
 			- the collection $diseasesTargetedByThisPriorShot contains "SUPPORTED_DISEASE_CONCEPT.DIPHTHERIA"
 			- the collection $diseasesTargetedByThisPriorShot contains "SUPPORTED_DISEASE_CONCEPT.TETANUS"
 	then
-		Include the Reason for Shot $currentShot Valid
 		Record that this dose rule was processed for the TargetDose $currentShot
 		Log that this dose rule fired for the dose $currentShot in the Series $targetSeries
 end
@@ -214,9 +210,9 @@ rule "DTP: Evaluate Remaining Adolescent Tdap Shots >= 7yrs and < 10yrs as Accep
 			- the administration date of the shot is >= $dtDateAtAge7
 			- the administration date of the shot is <= $dtAdministrationDateOfShotBeingEvaluated
 			- make note of the diseases targeted by the vaccine administered as $diseasesTargetedByThisPriorShot
-			- the collection $diseasesTargetedByThisShot contains "SUPPORTED_DISEASE_CONCEPT.PERTUSSIS"
-			- the collection $diseasesTargetedByThisShot contains "SUPPORTED_DISEASE_CONCEPT.DIPHTHERIA"
-			- the collection $diseasesTargetedByThisShot contains "SUPPORTED_DISEASE_CONCEPT.TETANUS"
+			- the collection $diseasesTargetedByThisPriorShot contains "SUPPORTED_DISEASE_CONCEPT.PERTUSSIS"
+			- the collection $diseasesTargetedByThisPriorShot contains "SUPPORTED_DISEASE_CONCEPT.DIPHTHERIA"
+			- the collection $diseasesTargetedByThisPriorShot contains "SUPPORTED_DISEASE_CONCEPT.TETANUS"
 	then
 		Include the reason for shot $currentShot Accepted due to "Extra Dose"
 		Record that this dose rule was processed for the TargetDose $currentShot
@@ -269,7 +265,6 @@ rule "DTP: Evaluate Adolescent Tdap Shot based on Age >= 10yrs"
 			- the collection $diseasesTargetedByThisShot contains "SUPPORTED_DISEASE_CONCEPT.TETANUS"
 			- make note of the date this shot was administered as $dtAdministrationDateOfShotBeingEvaluated
 	then
-		Include the Reason for Shot $currentShot Valid
 		Record that this dose rule was processed for the TargetDose $currentShot
 		Log that this dose rule fired for the dose $currentShot in the Series $targetSeries
 end
@@ -460,29 +455,18 @@ rule "DTP(Abstract): Absolute Minimum Vaccine Age for Tdap check for target dose
 		Log that this dose rule fired for the dose $currentShot in the Series $associatedTargetSeries
 end
 
-rule "DTP: Absolute Minimum Vaccine Age for Tdap does not apply for true target dose 4 or 5 of the 5-dose for 5-dose series if 5-dose Exception #1 did not occur"
+rule "DTP: Absolute Minimum Vaccine Age for Tdap does not apply for true target dose 4 or 5 of the 5-dose for 5-dose series if neither 5-dose exception occurred"
 	extends "DTP(Abstract): Absolute Minimum Vaccine Age for Tdap check for target doses 4 or 5 of the 5-dose series"
 	dialect "mvel"
 	ruleflow-group "HistoryEvaluation^customEvaluationRule"
 	activation-group "minimumAgeVaccineCheck"
 	when
 		There does not exist an IceFact
-			- that has associated administered shot $currentShot
+			- that has Associated Series $associatedTargetSeries
 			- that has finding SupportedFactConcept._DTP_5_DOSE_SERIES_EXCEPTION1.conceptCodeValue
-	then
-		Record that this dose rule was processed for the TargetDose $currentShot
-		Log that this dose rule fired for the dose $currentShot in the Series $associatedTargetSeries
-end
-
-rule "DTP: Absolute Minimum Vaccine Age for Tdap does not apply for true target dose 4 or 5 of the 5-dose for 5-dose series if 5-dose Exception #2 did not occur"
-	extends "DTP(Abstract): Absolute Minimum Vaccine Age for Tdap check for target doses 4 or 5 of the 5-dose series"
-	dialect "mvel"
-	ruleflow-group "HistoryEvaluation^customEvaluationRule"
-	activation-group "minimumAgeVaccineCheck"
-	when
-		There does not exist an IceFact
-			- that has associated administered shot $currentShot
-			- that has finding SupportedFactConcept._DTP_5_DOSE_SERIES_EXCEPTION2.conceptCodeValue
+        There does not exist an IceFact
+            - that has Associated Series $associatedTargetSeries
+            - that has finding SupportedFactConcept._DTP_5_DOSE_SERIES_EXCEPTION2.conceptCodeValue
 	then
 		Record that this dose rule was processed for the TargetDose $currentShot
 		Log that this dose rule fired for the dose $currentShot in the Series $associatedTargetSeries
@@ -784,7 +768,7 @@ rule "DTP: (5-Dose Series Exception Rule 1)- Mark the 5-Dose Series Complete if 
 		Confirm elapsed time between $dtDose3Administered and $dtDose4Administered >= "6m-4d"
  	then
  		Mark the Series $targetSeries Complete
- 		Insert an IceFact SupportedFactConcept._DTP_5_DOSE_SERIES_EXCEPTION1.getConceptCodeValue() into working memory
+		Insert an IceFact SupportedFactConcept._DTP_5_DOSE_SERIES_EXCEPTION1.getConceptCodeValue() with TargetSeries $targetSeries into working memory
 		Refresh all Facts in the Series $targetSeries for Evaluation
 		Record that this Series Rule was Processed for the TargetSeries $targetSeries
 		Log that this Series Rule fired for the Series $targetSeries
@@ -800,7 +784,6 @@ rule "DTP: (5-Dose Series Exception Rule 2)- Mark the 5-Dose Series Complete if 
 			- the Series is not Complete
 			- the number of Doses Administered is == 3
 		The Patient information $assign_oEvaluatedPerson must be known to complete writing this rule
-			- make note of the Patient's birthdate as $birthdate
 			- make note of the Date as $dtDateAtAge12mMinus4d when the Patient is "12m-4d" of age
 			- make note of the Date as $dtDateAtAge7y when the Patient is "7y" of age
 		There exists an Administered Shot
@@ -823,7 +806,7 @@ rule "DTP: (5-Dose Series Exception Rule 2)- Mark the 5-Dose Series Complete if 
  	then
  		Mark the Series $targetSeries Complete
 		Refresh all Facts in the Series $targetSeries for Evaluation
-		Insert an IceFact SupportedFactConcept._DTP_5_DOSE_SERIES_EXCEPTION2.getConceptCodeValue() into working memory
+		Insert an IceFact SupportedFactConcept._DTP_5_DOSE_SERIES_EXCEPTION2.getConceptCodeValue() with TargetSeries $targetSeries into working memory
 		Record that this Series Rule was Processed for the TargetSeries $targetSeries
 		Log that this Series Rule fired for the Series $targetSeries
 end

@@ -58,7 +58,8 @@ public class PluginProcessor
         log.debug("applying plugin: {}", tuple.pluginId().toString());
         final var opencdsPlugin = knowledgeRepository.pluginPackageService().load(tuple.pluginId());
         opencdsPlugin.execute(PreProcessPluginContext.createPreProcessPluginContext(filterSupportingData(tuple, supportingData),
-                knowledgeRepository.pluginDataCache(tuple.pluginId()), context.globals()));
+                knowledgeRepository.pluginDataCache(tuple.pluginId()), context.globals(), context.requestProtocol(),
+                context.evalTime()));
     }
 
     private static void applyPostProcessPlugin(final KnowledgeRepository knowledgeRepository, final EvaluationContext context,

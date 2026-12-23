@@ -14,8 +14,7 @@ reconstruction or a service restart.
 
 Overrides can be supplied through `application.yml`, command-line arguments, or
 the environment-based mechanisms described in
-[Environment-based configuration](#environment-based-configuration). Ordinary
-per-property environment variables cannot express these overrides.
+[Environment-based configuration](#environment-based-configuration).
 
 ## Structure and formats
 
@@ -64,6 +63,7 @@ ice:
   season-overrides:
     RSV_20242025_SEASON:
       start-date: 2024-08-01
+      recommendation-start-date: 2024-09-01
       end-date: 2025-03-31
     RSV_DEFAULT_SEASON:
       default-start-month-and-day: 08-01
@@ -175,14 +175,16 @@ Command-line examples:
 Dose interval overrides modify constraints between two specific doses in a
 series. Configure them under
 `ice.series-overrides.<SERIES_ID>.dose-interval-overrides.<FROM_DOSE>.<TO_DOSE>`,
-where both dose numbers are 1-based.
+where both dose numbers are 1-based. The doses need not be adjacent; for
+example, `1.3` overrides the interval from dose 1 to dose 3. An override must
+name a dose pair that the series plan definition already configures.
 
 Source files:
 `opencds-decision-support-service/src/main/resources/data/seriesPlanDefinitions/*.yml`
 
 | Property                        | Type     | Description                                                                                          |
 |---------------------------------|----------|------------------------------------------------------------------------------------------------------|
-| `absolute-minimum-interval`     | Duration | The minimum required time between this dose and the previous one for the current dose to be valid.   |
+| `absolute-minimum-interval`     | Duration | The minimum required time between the from dose and the to dose for the to dose to be valid.         |
 | `minimum-interval`              | Duration | The minimum interval used to recommend the next dose as early as possible, used for `Earliest Date`. |
 | `earliest-recommended-interval` | Duration | The routine interval between doses, used for `Earliest Recommended Date`.                            |
 | `latest-recommended-interval`   | Duration | The interval after which the next dose is considered overdue, used for `Latest Recommended Date`.    |
@@ -193,16 +195,37 @@ Command-line examples:
 --ice.series-overrides.COVID_19_AUG_2025_LT_2_SERIES.dose-interval-overrides.1.2.absolute-minimum-interval=30d
 --ice.series-overrides.HPV_3_DOSE_SERIES.dose-interval-overrides.2.3.minimum-interval=12w
 --ice.series-overrides.HPV_3_DOSE_SERIES.dose-interval-overrides.2.3.earliest-recommended-interval=16w
+--ice.series-overrides.HEP_B_ADULT_3_DOSE_SERIES.dose-interval-overrides.1.3.absolute-minimum-interval=16w
 ```
+
+ICE validates intervals at startup and does not start when a series plan
+definition or override contains an invalid interval. An interval is invalid
+when its from dose is not before its to dose, when either dose is outside the
+series, or when a related action names an `action-id` that is not a dose in the
+same plan definition. The to dose may be one past the last dose in the series,
+which constrains the next dose after the series; for example, the one-dose
+influenza series sets an interval from dose 1 to dose 2. A dose pair may appear in more than one interval
+constraint when the constraints agree; constraints that give one interval
+different values for the same dose pair are rejected.
+
+Some vaccine group rules evaluate an interval themselves, and an override of
+that interval does not change evaluation. The HPV 3-dose series rules evaluate
+the absolute minimum interval from dose 1 to dose 3 by the date of dose 3, so
+`HPV_3_DOSE_SERIES.dose-interval-overrides.1.3.absolute-minimum-interval` has no
+effect.
 
 ## Season overrides
 
-Season overrides define or replace the start and end of a season. Configure
-them under `ice.season-overrides.<SEASON_ID>`. A season may use either absolute
-dates for a specific instance, such as `RSV_20242025_SEASON`, or default
-month-and-day values that apply every year, such as `RSV_DEFAULT_SEASON`.
-Start and end date properties apply to specific, non-default seasons. Default
-start and stop month-and-day properties apply to default seasons.
+ICE automatically creates annual influenza and infant RSV seasons. If you use standard dates, no configuration changes
+are needed. To customize one season, use its annual identifier under `ice.season-overrides`. For example, use
+`20262027_INFLUENZA_SEASON` for influenza or `RSV_20262027_SEASON` for infant RSV in 2026–2027.
+
+ICE creates these seasons from the original supporting data before applying overrides. An override changes only the
+season it names. Configure each year that needs custom dates separately. See the
+[2026–2027 RSV example and upgrade guidance](#season-determination-logic).
+
+Use absolute dates for an individual season. Recurring default seasons such as `RSV_DEFAULT_SEASON` use month and day
+values. Changing a default season does not change the dates of generated seasons.
 
 Source file:
 `opencds-decision-support-service/src/main/resources/data/knowledgeModule/org.nyc.cir.ice/ice-supporting-data/supportedSeasons.yml`
@@ -210,14 +233,21 @@ Source file:
 | Property                      | Type                | Description                                                                                         |
 |-------------------------------|---------------------|-----------------------------------------------------------------------------------------------------|
 | `start-date`                  | Date (`YYYY-MM-DD`) | The start date of the season. Doses administered before this date in a seasonal series are invalid. |
+| `recommendation-start-date`   | Date (`YYYY-MM-DD`) | The first recommended forecast date in the season. It does not change the earliest date.            |
 | `end-date`                    | Date (`YYYY-MM-DD`) | The end date of the season. Doses administered after this date in a seasonal series are invalid.    |
 | `default-start-month-and-day` | `MM-DD`             | The recurring start month and day for the default season.                                           |
 | `default-stop-month-and-day`  | `MM-DD`             | The recurring stop month and day for the default season.                                            |
+
+The recommendation start date must fall between the season start and end dates, inclusive. When it is omitted, ICE uses the season
+start date as the effective recommendation boundary. It moves only the recommended date: the earliest date can be as early as the
+season start date. It does not change season membership or the validity of a dose administered between the season start and
+recommendation start dates. Recommendation start dates are not supported for default seasons.
 
 Command-line examples:
 
 ```bash
 --ice.season-overrides.RSV_20242025_SEASON.start-date=2024-08-01
+--ice.season-overrides.RSV_20242025_SEASON.recommendation-start-date=2024-09-01
 --ice.season-overrides.RSV_20242025_SEASON.end-date=2025-03-31
 --ice.season-overrides.RSV_DEFAULT_SEASON.default-start-month-and-day=08-01
 --ice.season-overrides.RSV_DEFAULT_SEASON.default-stop-month-and-day=03-31
@@ -225,14 +255,43 @@ Command-line examples:
 
 ## Environment-based configuration
 
-Ordinary per-property environment variables, such as
-`ICE_SERIESOVERRIDES_HPV_2_DOSE_SERIES_DOSEOVERRIDES_1_EARLIESTRECOMMENDEDAGE`,
-do not bind to these overrides. Spring Boot lowercases environment variable
-names and treats every underscore as a property separator, so series and season
-identifiers such as `HPV_2_DOSE_SERIES` cannot be preserved as map keys.
+### Individual environment variables
 
-To supply overrides from the environment, use one of the standard Spring Boot
-mechanisms below. Both preserve identifiers exactly as written.
+Spring Boot removes hyphens and uses underscores for property hierarchy
+separators when binding environment variables. Remove all underscores from the
+series or season identifier in the variable name, including those in vaccine
+group names (`COVID_19` becomes `COVID19`; `HEP_A` becomes `HEPA`). Keep the
+underscores separating property levels.
+
+ICE resolves these case-insensitive aliases to the original identifiers. Existing
+YAML and command-line identifiers with underscores remain supported. Unknown or
+ambiguous aliases are rejected. Configure each series or season using only one
+identifier form; mixing canonical and alias keys for the same override is rejected.
+
+```bash
+# Change a series-wide property.
+ICE_SERIESOVERRIDES_HPV2DOSESERIES_NUMBEROFDOSESINSERIES=3
+ICE_SERIESOVERRIDES_HEPA2DOSECHILDADULTSERIES_RECURRINGDOSESAFTERSERIESCOMPLETE=true
+
+# Change one dose property in a series.
+ICE_SERIESOVERRIDES_HPV2DOSESERIES_DOSEOVERRIDES_1_EARLIESTRECOMMENDEDAGE=9y
+
+# Change an interval between two doses.
+ICE_SERIESOVERRIDES_HPV2DOSESERIES_DOSEINTERVALOVERRIDES_1_2_MINIMUMINTERVAL=12w
+
+# Change a product-specific property for a dose.
+ICE_SERIESOVERRIDES_HPV2DOSESERIES_DOSEOVERRIDES_1_SERIESVACCINEOVERRIDES_62_PREFERRED=true
+
+# Set fixed dates for a season.
+ICE_SEASONOVERRIDES_RSV20242025SEASON_STARTDATE=2024-08-01
+ICE_SEASONOVERRIDES_RSV20242025SEASON_RECOMMENDATIONSTARTDATE=2024-09-01
+ICE_SEASONOVERRIDES_RSV20242025SEASON_ENDDATE=2025-03-31
+ICE_SEASONOVERRIDES_COVID19AUG2026SEASON_RECOMMENDATIONSTARTDATE=2026-09-02
+
+# Set recurring month/day boundaries for a season.
+ICE_SEASONOVERRIDES_RSVDEFAULTSEASON_DEFAULTSTARTMONTHANDDAY=08-01
+ICE_SEASONOVERRIDES_RSVDEFAULTSEASON_DEFAULTSTOPMONTHANDDAY=03-31
+```
 
 ### `SPRING_APPLICATION_JSON`
 
@@ -275,49 +334,78 @@ over the packaged `application.yml`.
 
 ## Season determination logic
 
-When evaluating a seasonal series, ICE must determine the dates of the current
-season. If the evaluation date, or the date of a historical administration,
-does not fall within the absolute start and end dates of a defined season such
-as `RSV_20242025_SEASON`, ICE uses this logic:
+ICE materializes missing annual seasons for RSV and influenza before applying seasonal overrides. Each missing season after the
+first explicit season inherits the unmodified values of the latest preceding explicit season, with its dates and identifier advanced
+into the appropriate year. Default seasons are not inheritance templates. COVID-19 and H1N1 do not participate in this generation.
 
-1. **Direct match:** If the date falls within the absolute `start-date` and
-   `end-date` of a defined season, that season is used.
-2. **Off-season extension:** If the date is after a season's `end-date` but
-   before the next defined season starts, it is considered to be in the
-   off-season of the earlier season. ICE automatically calculates off-season
-   boundaries to ensure continuity. The most recent defined season's
-   applicability is extended until the day before the next season would start,
-   based on the default season's recurring start date.
-3. **Default season projection:** If no defined season matches the date,
-   including by off-season extension, and the series explicitly includes a
-   Default Season such as `RSV_DEFAULT_SEASON` or
-   `DEFAULT_INFLUENZA_SEASON`, ICE uses its
-   `default-start-month-and-day` and `default-stop-month-and-day` to project a
-   season into the year of the evaluation date.
-4. **Most recent season template for Influenza and RSV:** If the evaluation
-   date is after the last defined season and no current season is applicable,
-   ICE identifies the most recent prior specifically defined season associated
-   with the series. It uses that prior season's start and end month/day as a
-   template to construct a current season for the evaluation year.
+At startup, ICE generates every annual season through the final supported season, which ends in 2100, so every override target and
+every season an evaluation can use is validated once. Before rules run, each evaluation receives its own copies of the series and
+of the seasons it needs. For RSV and influenza these are the default seasons and the contiguous seasons from the one in effect on
+the earliest of the evaluation date and the administration dates of vaccines targeting that vaccine group, through the season
+after the one in effect on the latest of those dates, which next-season forecasts use. A date in a season's off-season is in effect
+for that season. Administrations of vaccines for other vaccine groups do not affect the RSV or influenza seasons selected, and other
+vaccine groups receive all of their seasons. The shared cached schedule is not modified.
 
-For RSV, the most-recent-season template has higher priority than Default
-Season Projection. If an RSV series includes both `RSV_20242025_SEASON` and
-`RSV_DEFAULT_SEASON`, and the evaluation date is in a future year such as 2026,
-ICE uses `RSV_20242025_SEASON` as the template. `RSV_DEFAULT_SEASON` applies
-only if no prior specific season is available as a template.
+Generated seasons may not end after 2100. Dates later than that do not fail the evaluation; the season rules below describe how
+they are handled. An override keyed by a season after 2100 that the supporting data does not define does not reference a supported
+season and is rejected at startup, as is an override that moves a generated season's end past 2100. Explicitly defined seasons are
+exempt from this limit: one that ends after 2100 is kept and can be overridden.
 
-For Influenza, Default Season Projection typically takes precedence when a
-default season is configured. The template logic is a secondary fallback if no
-default season matches or is defined.
+For example, an override keyed by `RSV_20262027_SEASON` can configure a season absent from the source YAML:
 
-Season determination is implemented in:
+```yaml
+ice:
+  season-overrides:
+    RSV_20262027_SEASON:
+      start-date: 2026-09-01
+      recommendation-start-date: 2026-10-01
+      end-date: 2027-03-31
+```
 
-- General rules:
-  `org.cdsframework^ICE^1.0.0.drl`, for current and past season initialization
-  using default parameters.
-- Vaccine-specific rules:
-  `org.nyc.cir^ICE^1.0.0^CandidateSeriesInitialization.drl`, for Influenza and
-  RSV most-recent-season fallback logic.
-- Java engine: `org.cdsframework.ice.service.TargetSeasons` and
-  `org.cdsframework.ice.service.Season`, for off-season boundary calculation
-  and date applicability checks.
+This override affects only 2026-2027. The next season inherits its own values from the applicable explicit source season. The same
+rule applies when an override targets an explicitly defined season: its overridden values do not become templates for later years.
+
+**Upgrading from ICE 2.61.1** — Earlier versions could use the dates of the last defined season to project later seasons.
+If you relied on overrides for `20152016_INFLUENZA_SEASON` or `RSV_20242025_SEASON` to change later years, add an override
+for each year that needs custom dates. Changing the recurring default season also does not change generated seasons.
+
+After generation and overrides, ICE validates the effective dates at startup. Absolute season ranges may have gaps but cannot
+overlap, including at an inclusive boundary. Recommendation start must be within the season; if it is absent, its effective value
+is the season start. Invalid configurations fail rather than altering adjacent season dates. Evaluations only select from the
+validated seasons, so a configuration that passes startup validation does not fail an evaluation.
+
+Season selection then follows these rules:
+
+1. **Direct selection:** Current evaluations and historical administrations use the individually defined season associated with
+   their
+   series. Generated seasons participate in the same rules as explicit seasons. They inherit their explicit template's series
+   associations; nonseasonal series, including the RSV adult series, remain nonseasonal.
+2. **Off-season handling:** Where permitted, the earlier season's off-season ends the day before the next season's effective start,
+   including any override to that start, unless that day is a year or more past the recurring default boundary; the off-season then
+   ends at that boundary, so it never bridges multiple undefined years. This does not extend the actual start/end dates used to
+   determine dose validity. When no next season exists, the existing recurring default boundary remains available for off-season
+   handling.
+   The earliest date never falls in an off-season: an earliest date falling after the season end but before the next season's
+   start is moved to that start, not to the next season's recommendation start. A recommended date falling after the season end
+   but before the next season's recommendation start, whether in the off-season or between the next season's start and its
+   recommendation start, is moved to that recommendation start. The two dates are checked independently. This applies to every
+   seasonal vaccine group, including RSV, and dose validity continues to use the season's actual dates.
+3. **Historical defaults:** For RSV and influenza, default projection applies before the first explicit season or when no explicit
+   season exists. It does not bypass a generated or overridden season in later years. Other vaccine groups retain their existing
+   default behavior. Historical projections and their forecasts retain annual boundaries across gaps before the first explicit
+   season.
+4. **After the final supported season:** The final supported season is the last season of the vaccine group: the generated season
+   ending in 2100, or a later explicitly defined season when one follows it. For RSV and influenza, no season applies to a date
+   after the final supported season and its off-season, and default projection does not resume. An administration on such a date is
+   placed in the final supported season's
+   series and evaluated by the same outside-season rules as any other dose outside its season. Influenza doses are Invalid with
+   reason `OUTSIDE_FLU_VAC_SEASON`. RSV infant series doses follow the existing RSV rules: a dose given to a patient younger than
+   8 months is Valid with reason `OUTSIDE_SEASON`. An evaluation date after the final supported season produces no seasonal
+   series, so the vaccine group returns no seasonal forecast. Within the final supported season there is no next-season forecast:
+   a series complete for that season, or one whose next dose falls due after the season ends, is Not Recommended rather than
+   recommended for a season ICE does not generate. Nonseasonal
+   series, including the RSV adult series, are unaffected.
+
+The general rules in `org.cdsframework^ICE^1.0.0.drl` prepare the request-owned `SeasonalConfiguration` and select current and past
+seasons. Java supporting-data loading establishes generated series associations; `TargetSeasons` derives off-season boundaries.
+The prior-season projection rules formerly in `CandidateSeriesInitialization.drl` are no longer used.

@@ -48,7 +48,6 @@ class PayloadHelperSupplementalTextModeTest
         final Schedule schedule = mock(Schedule.class);
         final ICESupportingDataConfiguration supportingDataConfiguration = mock(ICESupportingDataConfiguration.class);
         final SupportedCdsLists supportedCdsLists = mock(SupportedCdsLists.class);
-        when(schedule.getSupplementalTextMode()).thenReturn(mode);
         when(schedule.getICESupportingDataConfiguration()).thenReturn(supportingDataConfiguration);
         when(supportingDataConfiguration.getSupportedCdsLists()).thenReturn(supportedCdsLists);
 
@@ -70,9 +69,10 @@ class PayloadHelperSupplementalTextModeTest
         when(supportedCdsLists.getCdsListItem(scenario.baseLegacyReasonCode)).thenReturn(legacyBaseReason);
 
         final Method method =
-                PayloadHelper.class.getDeclaredMethod("getOutboundCDForSupplementalTextReason", String.class, Schedule.class);
+                PayloadHelper.class.getDeclaredMethod("getOutboundCDForSupplementalTextReason", String.class, Schedule.class,
+                        IceProperties.SupplementalTextMode.class);
         method.setAccessible(true);
-        return (List<CD>) method.invoke(null, scenario.reasonCode, schedule);
+        return (List<CD>) method.invoke(null, scenario.reasonCode, schedule, mode);
     }
 
     @ParameterizedTest

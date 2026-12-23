@@ -132,14 +132,16 @@ rule "RSV: If a shot was administered in the current season of the RSV Infant Se
 			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.RSV"
 			- the shot belongs to the Series with name "SUPPORTED_SERIES.RSV_INFANT_SERIES"
 			- the Series that the shot belongs to is not complete
-			- make note of the date this shot was administered as $currentShotDate
 			- make note of the associated series as $associatedTargetSeries
+			- make note of the season start date of the associated series as $currentSeasonStartDate
 		There is an administered shot $otherShot
 			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.RSV"
 			- the shot belongs to the Series with name "SUPPORTED_SERIES.RSV_INFANT_SERIES"
 			- that has already been evaluated and whose shot validity is VALID
 			- make note of the associated series as $associatedPriorTargetSeries
+			- make note of the season start date of the associated series as $priorSeasonStartDate
 			- the object $associatedPriorTargetSeries is != $associatedTargetSeries
+		Confirm that the following is true: $priorSeasonStartDate.isBefore($currentSeasonStartDate)
 	then
 		Mark the Series $associatedTargetSeries complete
 		Refresh all facts in the Series $associatedTargetSeries
@@ -158,11 +160,14 @@ rule "RSV: If the RSV Infant Series was completed in a prior season, mark the cu
 			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.RSV"
 			- the shot belongs to the Series with name "SUPPORTED_SERIES.RSV_INFANT_SERIES"
 			- that has already been evaluated and whose shot validity is VALID
+			- make note of the season start date of the associated series as $priorSeasonStartDate
 		There is a Series $currentSeasonSeries
 			- the Series belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.RSV"
 			- the name of the Series is "SUPPORTED_SERIES.RSV_INFANT_SERIES"
 			- the Series is not complete
 			- the current date falls between the season start and offseason stop dates of the Series
+			- make note of the season start date as $currentSeasonStartDate
+		Confirm that the following is true: $priorSeasonStartDate.isBefore($currentSeasonStartDate)
 	then
 		Mark the Series $currentSeasonSeries complete
 		Refresh all facts in the Series $currentSeasonSeries

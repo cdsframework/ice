@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.opencds.common.structures.EvaluationRequestDataItem;
 import org.opencds.common.structures.EvaluationRequestKMItem;
+import org.opencds.common.structures.RequestProtocol;
 
 public record EvaluationContext(String focalPersonId,
                                 LocalDate evalTime,
@@ -19,7 +20,8 @@ public record EvaluationContext(String focalPersonId,
                                 Map<String, Object> namedObjects,
                                 Map<String, Object> globals,
                                 Map<Class<?>, List<?>> allFactLists,
-                                String primaryProcess)
+                                String primaryProcess,
+                                RequestProtocol requestProtocol)
 {
     public static EvaluationContext create(final EvaluationRequestKMItem evaluationRequestKMItem, final String primaryProcess)
     {
@@ -27,6 +29,6 @@ public record EvaluationContext(String focalPersonId,
         return new EvaluationContext(evalRequestDataItem.focalPersonId(), evalRequestDataItem.evalTime(),
                 evalRequestDataItem.serverUri(), evalRequestDataItem.clientLanguage(), evalRequestDataItem.clientTimeZoneOffset(),
                 ConcurrentHashMap.newKeySet(), new ConcurrentHashMap<>(), new ConcurrentHashMap<>(),
-                evaluationRequestKMItem.allFactLists(), primaryProcess);
+                evaluationRequestKMItem.allFactLists(), primaryProcess, evalRequestDataItem.requestProtocol());
     }
 }

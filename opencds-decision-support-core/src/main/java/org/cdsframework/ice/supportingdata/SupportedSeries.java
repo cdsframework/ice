@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -58,6 +59,11 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class SupportedSeries implements SupportingData
 {
+    private static TimePeriod toTimePeriod(final String str)
+    {
+        return Optional.ofNullable(str).map(TimePeriod::new).orElse(null);
+    }
+
     private final SupportedCdsLists supportedCdsLists;
     private final SupportedVaccineGroups supportedVaccineGroups;
     // Supporting vaccine groups from which this series data is built
@@ -176,7 +182,7 @@ public class SupportedSeries implements SupportingData
         return vaccineGroupItemToSeriesRules.values()
                 .stream()
                 .flatMap(Collection::stream)
-                .map(lSR -> (copyOf) ? SeriesRules.constructDeepCopyOfSeriesRulesObject(lSR) : lSR)
+                .map(lSR -> copyOf ? SeriesRules.constructDeepCopyOfSeriesRulesObject(lSR) : lSR)
                 .toList();
     }
 
@@ -224,10 +230,9 @@ public class SupportedSeries implements SupportingData
             for (final org.cdsframework.ice.supportingdata.Season s : pSeasons)
             {
                 final CD lInternalSeasonCD = ConceptUtils.toInternalCD(s);
-                final LocallyCodedCdsListItem locallyCodedCdsSeasonListItem =
-                        this.supportedSeasons.getSupportedCdsLists().getCdsListItem(lInternalSeasonCD);
+                final LocallyCodedSeasonItem seasonItem = this.supportedSeasons.getSeasonItemByCoding(lInternalSeasonCD);
 
-                if (locallyCodedCdsSeasonListItem == null)
+                if (seasonItem == null)
                 {
                     final String lErrStr =
                             "Season \"" + s.code() + "\" specified for the Series " + pSeriesCode + " does not exist";
@@ -236,18 +241,16 @@ public class SupportedSeries implements SupportingData
                     throw new InconsistentConfigurationException(lErrStr);
                 }
 
-                final LocallyCodedSeasonItem lcsi =
-                        this.supportedSeasons.getSeasonItem(locallyCodedCdsSeasonListItem.getCdsListItemName());
-                lSeasons.add(lcsi.getSeason());
+                lSeasons.add(seasonItem.getSeason());
             }
         }
-        return lSeasons;
+        return new ArrayList<>(supportedSeasons.getSeasonsAssociatedWith(lSeasons));
     }
 
     private SeriesRules createSeriesRules(final String pSeriesCode, final LocallyCodedVaccineGroupItem pVGI,
             final List<Season> pSeasons)
     {
-        return (pSeasons.isEmpty())
+        return pSeasons.isEmpty()
                ? new SeriesRules(pSeriesCode, pVGI.getCdsConcept())
                : new SeriesRules(pSeriesCode, pVGI.getCdsConcept(), pSeasons);
     }
@@ -268,42 +271,6 @@ public class SupportedSeries implements SupportingData
             throw new InconsistentConfigurationException(lErrStr);
         }
         return lVGI;
-    }
-
-    private DoseRule createDoseRule(final int pDoseNumber, final SeriesRules pSeriesRules, final List<Vaccine> pPreferredVaccines,
-            final List<Vaccine> pAllowableVaccines, final Map<VaccineComponent, TimePeriod> pAllowableVaccineMinimumAges,
-            final Map<VaccineComponent, TimePeriod> pAllowableVaccineMaximumAges, final String pAbsoluteMinimumAge,
-            final String pMinimumAge, final String pEarliestRecommendedAge, final String pMaximumAge,
-            final String pLatestRecommendedAge, final String pAbsoluteMinimumInterval, final String pMinimumInterval,
-            final String pEarliestRecommendedInterval, final String pLatestRecommendedInterval)
-    {
-        final DoseRule dr = new DoseRule(pSeriesRules);
-        dr.setDoseNumber(pDoseNumber);
-        dr.setPreferableVaccines(pPreferredVaccines);
-        dr.setAllowableVaccines(pAllowableVaccines);
-        if (pAbsoluteMinimumAge != null)
-            dr.setAbsoluteMinimumAge(new TimePeriod(pAbsoluteMinimumAge));
-        if (pMinimumAge != null)
-            dr.setMinimumAge(new TimePeriod(pMinimumAge));
-        if (pEarliestRecommendedAge != null)
-            dr.setEarliestRecommendedAge(new TimePeriod(pEarliestRecommendedAge));
-        if (pMaximumAge != null)
-            dr.setAbsoluteMaximumAge(new TimePeriod(pMaximumAge));
-        if (pLatestRecommendedAge != null)
-            dr.setLatestRecommendedAge(new TimePeriod(pLatestRecommendedAge));
-        if (pAbsoluteMinimumInterval != null)
-            dr.setAbsoluteMinimumInterval(new TimePeriod(pAbsoluteMinimumInterval));
-        if (pMinimumInterval != null)
-            dr.setMinimumInterval(new TimePeriod(pMinimumInterval));
-        if (pEarliestRecommendedInterval != null)
-            dr.setEarliestRecommendedInterval(new TimePeriod(pEarliestRecommendedInterval));
-        if (pLatestRecommendedInterval != null)
-            dr.setLatestRecommendedInterval(new TimePeriod(pLatestRecommendedInterval));
-        if (!pAllowableVaccineMinimumAges.isEmpty())
-            dr.setAllowableMinimumAgesForVaccines(pAllowableVaccineMinimumAges);
-        if (!pAllowableVaccineMaximumAges.isEmpty())
-            dr.setAllowableMaximumAgesForVaccines(pAllowableVaccineMaximumAges);
-        return dr;
     }
 
     /**
@@ -446,12 +413,27 @@ public class SupportedSeries implements SupportingData
             final String lSeriesCode, final SeriesRules series1Rules)
     {
         final String _METHODNAME = "getDoseRules(): ";
+        validateDoseIntervals(pSeriesData.doseIntervals(), pSeriesData.numberOfDosesInSeries(), lSeriesCode);
+
         // Add each dose.
         final List<DoseRule> seriesDoseRules = new ArrayList<>();
         final List<Dose> lDosesList = lDosesMap.entrySet()
                 .stream()
                 .map(e -> e.getValue().copyWithDoseNumber(Integer.valueOf(e.getKey())))
                 .sorted(Comparator.comparingInt(Dose::doseNumber))
+                .toList();
+
+        final List<DoseRule.DoseRuleInterval> doseRuleIntervals = Optional.ofNullable(pSeriesData.doseIntervals())
+                .stream()
+                .flatMap(List::stream)
+                .map(doseInterval -> DoseRule.DoseRuleInterval.builder()
+                        .fromDoseNumber(doseInterval.fromDoseNumber())
+                        .toDoseNumber(doseInterval.toDoseNumber())
+                        .absoluteMinimumInterval(toTimePeriod(doseInterval.absoluteMinimumInterval()))
+                        .minimumInterval(toTimePeriod(doseInterval.minimumInterval()))
+                        .earliestRecommendedInterval(toTimePeriod(doseInterval.earliestRecommendedInterval()))
+                        .latestRecommendedInterval(toTimePeriod(doseInterval.latestRecommendedInterval()))
+                        .build())
                 .toList();
 
         int lExpectedDoseNumber = 1;
@@ -486,8 +468,8 @@ public class SupportedSeries implements SupportingData
             }
 
             // Obtain the permitted and allowable vaccines for inclusion in the series
-            final List<Vaccine> lPreferredDoseVaccines = new ArrayList<>();
-            final List<Vaccine> lAllowableDoseVaccines = new ArrayList<>();
+            final Set<Vaccine> lPreferredDoseVaccines = new HashSet<>();
+            final Set<Vaccine> lAllowableDoseVaccines = new HashSet<>();
             final Map<VaccineComponent, TimePeriod> lAllowableVaccineMinimumAges = new HashMap<>();
             final Map<VaccineComponent, TimePeriod> lAllowableVaccineMaximumAges = new HashMap<>();
 
@@ -542,59 +524,93 @@ public class SupportedSeries implements SupportingData
             final String lMaximumAge = lDose.absoluteMaximumAge();
             final String lLatestRecommendedAge = lDose.latestRecommendedAge();
 
-            String lAbsoluteMinimumInterval = null;
-            String lMinimumInterval = null;
-            String lEarliestRecommendedInterval = null;
-            String lLatestRecommendedInterval = null;
-
-            final Map<String, DoseInterval> lDoseIntervalsMap = pSeriesData.doseIntervals();
-            if (lDoseIntervalsMap != null)
-            {
-                boolean thisDoseToNextDoseIntervalFound = false;
-                for (final DoseInterval lDI : lDoseIntervalsMap.values())
-                {
-                    final Integer lFromDoseNumber = lDI.fromDoseNumber();
-                    final Integer lToDoseNumber = lDI.toDoseNumber();
-                    if (lFromDoseNumber == null || lToDoseNumber == null)
-                    {
-                        final String lErrStr =
-                                "DoseInterval fromDoseNumber or toDoseNumber elements not provided in Series " + lSeriesCode
-                                        + "; cannot continue";
-                        log.error(_METHODNAME + "{}", lErrStr);
-                        this.isSupportingDataConsistent = false;
-                        throw new InconsistentConfigurationException(lErrStr);
-                    }
-
-                    if (lFromDoseNumber == lExpectedDoseNumber && lToDoseNumber == lFromDoseNumber + 1)
-                    {
-                        if (thisDoseToNextDoseIntervalFound)
-                        {
-                            final String lErrStr =
-                                    "Encountered more than one interval from dose number " + lFromDoseNumber + " to dose number" + (
-                                            lFromDoseNumber + 1) + " for Series " + lSeriesCode;
-                            log.error(_METHODNAME + "{}", lErrStr);
-                            this.isSupportingDataConsistent = false;
-                            throw new InconsistentConfigurationException(lErrStr);
-                        }
-
-                        thisDoseToNextDoseIntervalFound = true;
-                        lAbsoluteMinimumInterval = lDI.absoluteMinimumInterval();
-                        lMinimumInterval = lDI.minimumInterval();
-                        lEarliestRecommendedInterval = lDI.earliestRecommendedInterval();
-                        lLatestRecommendedInterval = lDI.latestRecommendedInterval();
-                    }
-                }
-            }
-
-            final DoseRule lDR = createDoseRule(lExpectedDoseNumber, series1Rules, lPreferredDoseVaccines, lAllowableDoseVaccines,
-                    lAllowableVaccineMinimumAges, lAllowableVaccineMaximumAges, lAbsoluteMinimumAge, lMinimumAge,
-                    lEarliestRecommendedAge, lMaximumAge, lLatestRecommendedAge, lAbsoluteMinimumInterval, lMinimumInterval,
-                    lEarliestRecommendedInterval, lLatestRecommendedInterval);
-
+            final DoseRule lDR = DoseRule.builder()
+                    .encompassingSeriesRules(series1Rules)
+                    .doseNumber(lExpectedDoseNumber)
+                    .preferableVaccines(lPreferredDoseVaccines)
+                    .allowableVaccines(lAllowableDoseVaccines)
+                    .absoluteMinimumAge(toTimePeriod(lAbsoluteMinimumAge))
+                    .minimumAge(toTimePeriod(lMinimumAge))
+                    .earliestRecommendedAge(toTimePeriod(lEarliestRecommendedAge))
+                    .maximumAge(toTimePeriod(lMaximumAge))
+                    .latestRecommendedAge(toTimePeriod(lLatestRecommendedAge))
+                    .allowableVaccineMinimumAges(lAllowableVaccineMinimumAges)
+                    .allowableVaccineMaximumAges(lAllowableVaccineMaximumAges)
+                    .doseRuleIntervals(doseRuleIntervals.stream().filter(it -> it.getFromDoseNumber() == lDoseNumber).toList())
+                    .build();
             seriesDoseRules.add(lDR);
             lExpectedDoseNumber++;
         }
         return seriesDoseRules;
+    }
+
+    private void validateDoseIntervals(final List<DoseInterval> pDoseIntervals, final int pNumberOfDosesInSeries,
+            final String pSeriesCode)
+    {
+        final String pMethodName = "validateDoseIntervals(): ";
+
+        if (pDoseIntervals == null)
+            return;
+
+        final Map<String, TimePeriod> intervalValues = new HashMap<>();
+        for (final DoseInterval doseInterval : pDoseIntervals)
+        {
+            if (doseInterval == null || doseInterval.fromDoseNumber() == null || doseInterval.toDoseNumber() == null)
+            {
+                final String lErrStr = "DoseInterval fromDoseNumber or toDoseNumber elements not provided in Series " + pSeriesCode
+                        + "; cannot continue";
+                log.error("{}{}", pMethodName, lErrStr);
+                this.isSupportingDataConsistent = false;
+                throw new InconsistentConfigurationException(lErrStr);
+            }
+
+            final int fromDoseNumber = doseInterval.fromDoseNumber();
+            final int toDoseNumber = doseInterval.toDoseNumber();
+            if (fromDoseNumber >= toDoseNumber)
+            {
+                final String lErrStr = "Dose interval from dose number " + fromDoseNumber + " to dose number " + toDoseNumber
+                        + " must reference two distinct doses in ascending order for Series " + pSeriesCode;
+                log.error("{}{}", pMethodName, lErrStr);
+                this.isSupportingDataConsistent = false;
+                throw new InconsistentConfigurationException(lErrStr);
+            }
+
+            if (fromDoseNumber < 1 || toDoseNumber > pNumberOfDosesInSeries + 1)
+            {
+                final String lErrStr = "Dose interval from dose number " + fromDoseNumber + " to dose number " + toDoseNumber
+                        + " references a dose outside Series " + pSeriesCode;
+                log.error("{}{}", pMethodName, lErrStr);
+                this.isSupportingDataConsistent = false;
+                throw new InconsistentConfigurationException(lErrStr);
+            }
+
+            validateIntervalValue(intervalValues, doseInterval.absoluteMinimumInterval(), "absoluteMinimumInterval", fromDoseNumber,
+                    toDoseNumber, pSeriesCode);
+            validateIntervalValue(intervalValues, doseInterval.minimumInterval(), "minimumInterval", fromDoseNumber, toDoseNumber,
+                    pSeriesCode);
+            validateIntervalValue(intervalValues, doseInterval.earliestRecommendedInterval(), "earliestRecommendedInterval",
+                    fromDoseNumber, toDoseNumber, pSeriesCode);
+            validateIntervalValue(intervalValues, doseInterval.latestRecommendedInterval(), "latestRecommendedInterval",
+                    fromDoseNumber, toDoseNumber, pSeriesCode);
+        }
+    }
+
+    private void validateIntervalValue(final Map<String, TimePeriod> intervalValues, final String value, final String intervalType,
+            final int fromDoseNumber, final int toDoseNumber, final String seriesCode)
+    {
+        final TimePeriod interval = toTimePeriod(value);
+        if (interval == null)
+            return;
+
+        final String key = "%d->%d:%s".formatted(fromDoseNumber, toDoseNumber, intervalType);
+        final TimePeriod previous = intervalValues.putIfAbsent(key, interval);
+        if (previous != null && !previous.equals(interval))
+        {
+            this.isSupportingDataConsistent = false;
+            throw new InconsistentConfigurationException(
+                    "Conflicting %s constraints from dose %d to dose %d in Series %s".formatted(intervalType, fromDoseNumber,
+                            toDoseNumber, seriesCode));
+        }
     }
 
     /**
@@ -640,7 +656,7 @@ public class SupportedSeries implements SupportingData
                 aNonSeasonalSeriesExists = true;
                 if (countOfSeasons > 0)
                 {
-                    log.warn(_METHODNAME + "a non-seasonal series was found in a vaccine group with seasons {}",
+                    log.warn("{}a non-seasonal series was found in a vaccine group with seasons {}", _METHODNAME,
                             pcvgi.getCdsItemName());
                     return false;
                 }
@@ -650,7 +666,7 @@ public class SupportedSeries implements SupportingData
             {
                 if (aNonSeasonalSeriesExists)
                 {
-                    log.warn(_METHODNAME + "a non-seasonal series was found in a vaccine group with seasons {}",
+                    log.warn("{}a non-seasonal series was found in a vaccine group with seasons {}", _METHODNAME,
                             pcvgi.getCdsItemName());
                     return false;
                 }

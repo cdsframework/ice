@@ -14,7 +14,6 @@ import org.cdsframework.ice.service.ICEFactTypeFinding;
 import org.cdsframework.ice.service.ICELogicHelper;
 import org.cdsframework.ice.service.Recommendation;
 import org.cdsframework.ice.service.RecommendationStatus;
-import org.cdsframework.ice.service.Schedule;
 import org.cdsframework.ice.service.Season;
 import org.cdsframework.ice.service.SeriesRules;
 import org.cdsframework.ice.supportingdatatmp.SupportedFactConcept;
@@ -71,16 +70,15 @@ rule "SeriesSelection: Select Only Influenza Series"
 end
 
 // If the patient is < 9 years of age and none of the 1-dose influenza series conditions are not met (via other rules), then 2-dose
-// series applies
-rule "SeriesSelection: For the Influenza 2017-2018, 2016-2017, 2015-2016, 2014-2015, 2013-2014 or 2012-2013 season if the patient < 9yrs and all 2-dose series conditions met, then 2-dose series applies"
+// series applies. Seasons generated after 2015-2016 use the 2015-2016 season's rules.
+rule "SeriesSelection: For the Influenza 2012-2013 through 2015-2016 seasons and later seasons generated from 2015-2016, if the patient < 9yrs and all 2-dose series conditions met, then 2-dose series applies"
 	dialect "mvel"
 	ruleflow-group "SeriesSelection^customSeriesSelectionRules"
 	salience 110
 	activation-group "InfluenzaSeries6mto9yrSelectionCheck"
 	when
 		$tss : TargetSeriesSelection(seriesSelectionVaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS, seriesSelectionSeason != null,
-			seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20152016_INFLUENZA_SEASON" || seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20142015_INFLUENZA_SEASON" ||
-				seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20132014_INFLUENZA_SEASON" || seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20122013_INFLUENZA_SEASON", $sss : seriesSelectionSeason)
+			seriesSelectionSeason.sourceSeasonName in ("SUPPORTED_SEASON.20152016_INFLUENZA_SEASON", "SUPPORTED_SEASON.20142015_INFLUENZA_SEASON", "SUPPORTED_SEASON.20132014_INFLUENZA_SEASON", "SUPPORTED_SEASON.20122013_INFLUENZA_SEASON"), $sss : seriesSelectionSeason)
 		not TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", selectedSeries == true, targetSeason != null && targetSeason == $sss)
 		$ts : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesRules.seriesName == "SUPPORTED_SERIES.INFLUENZA_2_DOSE_SERIES", selectedSeries == false, targetSeason == $sss)
 		$person : EvaluatedPerson()
@@ -104,12 +102,12 @@ rule "SeriesSelection: For the Influenza 2014-2015 season if the patient < 9yrs 
 	activation-group "InfluenzaSeries6mto9yrSelectionCheck"
 	when
 		$tss : TargetSeriesSelection(seriesSelectionVaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS,
-			seriesSelectionSeason != null, seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20142015_INFLUENZA_SEASON", $sss : seriesSelectionSeason)
+			seriesSelectionSeason != null, seriesSelectionSeason.sourceSeasonName == "SUPPORTED_SEASON.20142015_INFLUENZA_SEASON", $sss : seriesSelectionSeason)
 		not TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", selectedSeries == true, targetSeason != null && targetSeason == $sss)
 		$season : Season(seasonName == "SUPPORTED_SEASON.20142015_INFLUENZA_SEASON", isDefinedBySeriesTableRules() == true, $seasonDefStart : fullySpecifiedSeasonStartDate, $seasonDefEnd : fullySpecifiedSeasonEndDate)
 		$ts : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesRules.seriesName == "SUPPORTED_SERIES.INFLUENZA_1_DOSE_SERIES", selectedSeries == false,
 			targetSeason == $sss, $seasonStartDate : targetSeason.fullySpecifiedSeasonStartDate, $seasonEndDate : targetSeason.fullySpecifiedSeasonEndDate,
-			$seasonStartDate.compareTo($seasonDefStart) == 0 && $seasonEndDate.compareTo($seasonDefEnd) == 0, $tsid : targetSeriesIdentifier)
+			$seasonStartDate.compareTo($seasonDefStart) == 0 && $seasonEndDate.compareTo($seasonDefEnd) == 0)
 		$ts2013 : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", selectedSeries == true, targetSeason.seasonName == "SUPPORTED_SEASON.20132014_INFLUENZA_SEASON")
 		accumulate($tsthis : TargetDose(isValid == true) from $ts2013.targetDoses; $countValid : count($tsthis); $countValid >= 1)
 		$person : EvaluatedPerson()
@@ -134,7 +132,7 @@ rule "SeriesSelection: For the Influenza 2012-2013, 2013-2014 or 2014-2015 seaso
 	activation-group "InfluenzaSeries6mto9yrSelectionCheck"
 	when
 		$tss : TargetSeriesSelection(seriesSelectionVaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS, seriesSelectionSeason != null,
-			seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20142015_INFLUENZA_SEASON" || seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20132014_INFLUENZA_SEASON" || seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20122013_INFLUENZA_SEASON",
+			seriesSelectionSeason.sourceSeasonName in ("SUPPORTED_SEASON.20142015_INFLUENZA_SEASON", "SUPPORTED_SEASON.20132014_INFLUENZA_SEASON", "SUPPORTED_SEASON.20122013_INFLUENZA_SEASON"),
 			$sss : seriesSelectionSeason)
 		not TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", selectedSeries == true, targetSeason != null && targetSeason == $sss)
 		$ts : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesRules.seriesName == "SUPPORTED_SERIES.INFLUENZA_1_DOSE_SERIES", selectedSeries == false,
@@ -169,11 +167,11 @@ rule "SeriesSelection: For the Influenza 2012-2013, 2013-2014, 2014-2015 season 
 	activation-group "InfluenzaSeries6mto9yrSelectionCheck"
 	when
 		$tss : TargetSeriesSelection(seriesSelectionVaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS, seriesSelectionSeason != null,
-			seriesSelectionSeason.seasonName in ("SUPPORTED_SEASON.20142015_INFLUENZA_SEASON", "SUPPORTED_SEASON.20132014_INFLUENZA_SEASON", "SUPPORTED_SEASON.20122013_INFLUENZA_SEASON"),
+			seriesSelectionSeason.sourceSeasonName in ("SUPPORTED_SEASON.20142015_INFLUENZA_SEASON", "SUPPORTED_SEASON.20132014_INFLUENZA_SEASON", "SUPPORTED_SEASON.20122013_INFLUENZA_SEASON"),
 			$sss : seriesSelectionSeason)
 		not TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", selectedSeries == true, targetSeason == $sss)
 		$ts : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesRules.seriesName == "SUPPORTED_SERIES.INFLUENZA_1_DOSE_SERIES", selectedSeries == false,
-			targetSeason == $sss, $seasonStartDate : targetSeason.fullySpecifiedSeasonStartDate, $tsid : targetSeriesIdentifier)
+			targetSeason == $sss, $seasonStartDate : targetSeason.fullySpecifiedSeasonStartDate)
 		$priorSeasonsInfluenzaSeasons : List() from accumulate(
 			$tsInfluenzaThis : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA",
 			targetSeason != null && targetSeason.fullySpecifiedSeasonStartDate.isBefore($seasonStartDate)),
@@ -185,7 +183,7 @@ rule "SeriesSelection: For the Influenza 2012-2013, 2013-2014, 2014-2015 season 
 		)
 		eval($countPriorDoses >= 2)
 		eval($latestInfluenzaDoseDateFromPriorSeasons != null &&
-			 $latestInfluenzaDoseDateFromPriorSeasons >= "01-Jul-2010")
+			 $latestInfluenzaDoseDateFromPriorSeasons >= LocalDate.of(2010, 7, 1))
 		$person : EvaluatedPerson()
 		eval(TimePeriod.compareElapsedTimePeriodToDateRange($person.demographics.birthTime, patientAgeTimeOfInterest, "9y") < 0)
 	then
@@ -197,20 +195,20 @@ rule "SeriesSelection: For the Influenza 2012-2013, 2013-2014, 2014-2015 season 
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "SeriesSelection: TargetSeries " + $ts);
 end
 
-// For the Influenza 2015-2016 season, if the patient is < 9 years of age then the 1-dose series applies if the following condition
-// is met:
+// For the Influenza 2015-2016 season and later seasons generated from it, if the patient is < 9 years of age then the 1-dose series
+// applies if the following condition is met:
 //   The child received at least 2 doses of seasonal influenza vaccine during any prior influenza seasons.
-rule "SeriesSelection: For the Influenza 2015-2016, 2016-2017 and 2017-2018 seasons if the patient < 9yrs and at least 2 doses of seasonal influenza vaccine during any prior influenza seasons, then 1-dose series applies"
+rule "SeriesSelection: For the Influenza 2015-2016 season and later seasons generated from it, if the patient < 9yrs and at least 2 doses of seasonal influenza vaccine during any prior influenza seasons, then 1-dose series applies"
 	dialect "mvel"
 	ruleflow-group "SeriesSelection^customSeriesSelectionRules"
 	salience 120
 	activation-group "InfluenzaSeries6mto9yrSelectionCheck"
 	when
 		$tss : TargetSeriesSelection(seriesSelectionVaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS, seriesSelectionSeason != null,
-			seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20152016_INFLUENZA_SEASON", $sss : seriesSelectionSeason)
+			seriesSelectionSeason.sourceSeasonName == "SUPPORTED_SEASON.20152016_INFLUENZA_SEASON", $sss : seriesSelectionSeason)
 		not TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", selectedSeries == true, targetSeason == $sss)
 		$ts : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesRules.seriesName == "SUPPORTED_SERIES.INFLUENZA_1_DOSE_SERIES", selectedSeries == false,
-			targetSeason == $sss, $seasonStartDate : targetSeason.fullySpecifiedSeasonStartDate, $tsid : targetSeriesIdentifier)
+			targetSeason == $sss, $seasonStartDate : targetSeason.fullySpecifiedSeasonStartDate)
 		$priorSeasonsInfluenzaSeasons : List() from accumulate(
 			$tsInfluenzaThis : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA",
 			targetSeason != null && targetSeason.fullySpecifiedSeasonStartDate.isBefore($seasonStartDate)),
@@ -231,15 +229,15 @@ rule "SeriesSelection: For the Influenza 2015-2016, 2016-2017 and 2017-2018 seas
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "SeriesSelection: TargetSeries " + $ts);
 end
 
-rule "SeriesSelection: For the Influenza 2012-2013, 2013-2014, 2014-2015, 2015-2016, 2016-2017, or 2017-2018 season if patient >= 9yrs and < 10yrs and 1-dose series conditions are met, then 1-dose series applies"
+// Seasons generated after 2015-2016 use the 2015-2016 season's rules.
+rule "SeriesSelection: For the Influenza 2012-2013 through 2015-2016 seasons and later seasons generated from 2015-2016, if patient >= 9yrs and < 10yrs and 1-dose series conditions are met, then 1-dose series applies"
 	dialect "mvel"
 	ruleflow-group "SeriesSelection^customSeriesSelectionRules"
 	salience 110
 	activation-group "InfluenzaSeries9to10yrSelectionCheck"
 	when
 		$tss : TargetSeriesSelection(seriesSelectionVaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS, seriesSelectionSeason != null,
-			seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20152016_INFLUENZA_SEASON" || seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20142015_INFLUENZA_SEASON" || seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20132014_INFLUENZA_SEASON" ||
-			seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20122013_INFLUENZA_SEASON", $sss : seriesSelectionSeason)
+			seriesSelectionSeason.sourceSeasonName in ("SUPPORTED_SEASON.20152016_INFLUENZA_SEASON", "SUPPORTED_SEASON.20142015_INFLUENZA_SEASON", "SUPPORTED_SEASON.20132014_INFLUENZA_SEASON", "SUPPORTED_SEASON.20122013_INFLUENZA_SEASON"), $sss : seriesSelectionSeason)
 		not TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", selectedSeries == true, targetSeason == $sss)
 		$ts : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesRules.seriesName == "SUPPORTED_SERIES.INFLUENZA_1_DOSE_SERIES", selectedSeries == false, targetSeason == $sss)
 		$person : EvaluatedPerson()
@@ -261,7 +259,7 @@ rule "SeriesSelection: For the Influenza 2012-2013, 2013-2014 or 2014-2015 seaso
 	activation-group "InfluenzaSeries9to10yrSelectionCheck"
 	when
 		$tss : TargetSeriesSelection(seriesSelectionVaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS, seriesSelectionSeason != null,
-			seriesSelectionSeason.seasonName in ("SUPPORTED_SEASON.20142015_INFLUENZA_SEASON", "SUPPORTED_SEASON.20132014_INFLUENZA_SEASON", "SUPPORTED_SEASON.20122013_INFLUENZA_SEASON"),
+			seriesSelectionSeason.sourceSeasonName in ("SUPPORTED_SEASON.20142015_INFLUENZA_SEASON", "SUPPORTED_SEASON.20132014_INFLUENZA_SEASON", "SUPPORTED_SEASON.20122013_INFLUENZA_SEASON"),
 			$sss : seriesSelectionSeason)
 		not TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", selectedSeries == true, targetSeason == $sss)
 		$ts : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesRules.seriesName == "SUPPORTED_SERIES.INFLUENZA_2_DOSE_SERIES", selectedSeries == false,
@@ -271,7 +269,7 @@ rule "SeriesSelection: For the Influenza 2012-2013, 2013-2014 or 2014-2015 seaso
         accumulate($tdpriorCondition1 : TargetDose(isValid == true, $shotDateCondition1 : administrationDate) from getAllDosesAcrossListOfTargetSeries($priorSeasonsInfluenza);
             $latestInfluenzaDoseDateFromPriorSeasons : maxDate($shotDateCondition1), $countPriorInfluenzaDosesCondition1 : count($tdpriorCondition1);
             $latestInfluenzaDoseDateFromPriorSeasons == null || ! ($countPriorInfluenzaDosesCondition1 >= 2 && $latestInfluenzaDoseDateFromPriorSeasons != null &&
-                $latestInfluenzaDoseDateFromPriorSeasons >= "01-Jul-2010"))
+                $latestInfluenzaDoseDateFromPriorSeasons >= LocalDate.of(2010, 7, 1)))
         $currentAndPriorSeasonsInfluenza : List() from accumulate($tsInfluenzaThis2 : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA",
             targetSeason.fullySpecifiedSeasonStartDate.isBefore($seasonStartDate) || targetSeriesIdentifier == $tsid), collectList($tsInfluenzaThis2))
         $allh1n12009Season : List() from accumulate($thisH1N1Series : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA_H1N1",
@@ -299,22 +297,22 @@ rule "SeriesSelection: For the Influenza 2012-2013, 2013-2014 or 2014-2015 seaso
 		update($ts);
 end
 
-// For the Influenza 2015-2016 season, if the patient is >= 9 and < 10 years of age then the 2-dose influenza series applies if all
-// of the following three conditions are met:
+// For the Influenza 2015-2016 season and later seasons generated from it, if the patient is >= 9 and < 10 years of age then the
+// 2-dose influenza series applies if all of the following three conditions are met:
 //  The patient received a dose of influenza at < 9 years of age during the current influenza vaccine season
 //  The patient DID NOT receive at least 2 doses of seasonal influenza vaccine during prior influenza seasons
 // Otherwise, the 1-dose series applies
-rule "SeriesSelection: For the Influenza 2015-2016, 2016-2017 and 2017-2018 season if patient >= 9yrs and < 10yrs and all 2-dose series conditions met, then 2-dose series applies"
+rule "SeriesSelection: For the Influenza 2015-2016 season and later seasons generated from it, if patient >= 9yrs and < 10yrs and all 2-dose series conditions met, then 2-dose series applies"
 	dialect "mvel"
 	ruleflow-group "SeriesSelection^customSeriesSelectionRules"
 	salience 120
 	activation-group "InfluenzaSeries9to10yrSelectionCheck"
 	when
 		$tss : TargetSeriesSelection(seriesSelectionVaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS, seriesSelectionSeason != null,
-			seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20152016_INFLUENZA_SEASON", $sss : seriesSelectionSeason)
+			seriesSelectionSeason.sourceSeasonName == "SUPPORTED_SEASON.20152016_INFLUENZA_SEASON", $sss : seriesSelectionSeason)
 		not TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", selectedSeries == true, targetSeason == $sss)
 		$ts : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesRules.seriesName == "SUPPORTED_SERIES.INFLUENZA_2_DOSE_SERIES", selectedSeries == false,
-			targetSeason == $sss, $seasonStartDate : targetSeason.fullySpecifiedSeasonStartDate, $tsid : targetSeriesIdentifier)
+			targetSeason == $sss, $seasonStartDate : targetSeason.fullySpecifiedSeasonStartDate)
 		$priorSeasonsInfluenza : List() from accumulate(
 			$tsInfluenzaThis : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA",
 			targetSeason.fullySpecifiedSeasonStartDate.isBefore($seasonStartDate)),
@@ -344,15 +342,14 @@ rule "SeriesSelection: For the Influenza 2015-2016, 2016-2017 and 2017-2018 seas
 		update($ts);
 end
 
-// If the patient is >= 10 years of age then the 1-dose influenza series applies
-rule "SeriesSelection: For the Influenza 2012-2013, 2013-2014, 2014-2015, 2015-2016, 2016-2017 and 2017-2018 seasons and patient >= 10yrs, 1-dose series applies"
+// If the patient is >= 10 years of age then the 1-dose influenza series applies. Seasons generated after 2015-2016 use the 2015-2016 season's rules.
+rule "SeriesSelection: For the Influenza 2012-2013 through 2015-2016 seasons and later seasons generated from 2015-2016, if patient >= 10yrs, 1-dose series applies"
 	dialect "mvel"
 	ruleflow-group "SeriesSelection^customSeriesSelectionRules"
 	salience 120
 	when
 		$tss : TargetSeriesSelection(seriesSelectionVaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS, seriesSelectionSeason != null,
-				seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20152016_INFLUENZA_SEASON" || seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20132014_INFLUENZA_SEASON" ||
-				seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20122013_INFLUENZA_SEASON" || seriesSelectionSeason.seasonName == "SUPPORTED_SEASON.20142015_INFLUENZA_SEASON", $sss : seriesSelectionSeason)
+				seriesSelectionSeason.sourceSeasonName in ("SUPPORTED_SEASON.20152016_INFLUENZA_SEASON", "SUPPORTED_SEASON.20142015_INFLUENZA_SEASON", "SUPPORTED_SEASON.20132014_INFLUENZA_SEASON", "SUPPORTED_SEASON.20122013_INFLUENZA_SEASON"), $sss : seriesSelectionSeason)
 		not TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", selectedSeries == true, targetSeason == $sss)
 		$ts : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.INFLUENZA", seriesRules.seriesName == "SUPPORTED_SERIES.INFLUENZA_1_DOSE_SERIES", selectedSeries == false,
 			targetSeason == $sss)
@@ -616,7 +613,6 @@ rule "SeriesSelection.SelectPoliofIPVSeries when first 2 valid doses are CVX 324
         )
 	    $ts : TargetSeries(
                 seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.POLIO",
-                $tsid : targetSeriesIdentifier,
                 seriesRules.seriesName == "SUPPORTED_SERIES.POLIO_FRACTIONAL_IPV_SERIES",
                 selectedSeries == false
         )
@@ -662,7 +658,6 @@ rule "SeriesSelection.SelectPolio4DoseSeries"
         )
 		$ts : TargetSeries(
 		        seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.POLIO",
-		        $tsid : targetSeriesIdentifier,
 		        seriesRules.seriesName == "SUPPORTED_SERIES.POLIO_4_DOSE_SERIES",
 		        selectedSeries == false
         )
@@ -685,7 +680,7 @@ rule "SeriesSelection.SelectOnlyMCVSeries"
 	when
 		$tss : TargetSeriesSelection(seriesSelectionVaccineGroup == "VACCINE_GROUP_CONCEPT.MENINGOCOCCAL_ACWY", seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS)
 		not (exists TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.MENINGOCOCCAL_ACWY", selectedSeries == true))
-		$ts : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.MENINGOCOCCAL_ACWY", $tsid : targetSeriesIdentifier)
+		$ts : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.MENINGOCOCCAL_ACWY")
 	then
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "SeriesSelection: TargetSeries " + $ts);
 		$ts.setSelectedSeries(true);
@@ -704,46 +699,6 @@ rule "SeriesSelection.SelectOnlyPNEUMOCOCCAL_SERIES"
 		$tss : TargetSeriesSelection(seriesSelectionVaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS)
 		not (exists TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", selectedSeries == true))
 		$ts : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL")
-	then
-		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "SeriesSelection: TargetSeries " + $ts);
-		$ts.setSelectedSeries(true);
-		$tss.setSelectedSeriesName($ts.seriesName);
-		$tss.setSeriesSelectionStatus(SeriesSelectionStatus.SERIES_SELECTION_COMPLETE);
-		update($tss);
-		update($ts);
-end
-
-// Pneumococcal: The Adult Series applies if the patient is >= 5 years old
-rule "SeriesSelection.SelectAdultPNEUMOCOCCAL_SERIES"
-	dialect "mvel"
-	ruleflow-group "SeriesSelection^customSeriesSelectionRules"
-	salience 10
-	when
-		$tss : TargetSeriesSelection(seriesSelectionVaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS)
-		not TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", selectedSeries == true)
-		$ts : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", seriesRules.seriesName == "SUPPORTED_SERIES.PneumococcalAdultSeries", selectedSeries == false)
-		$person: EvaluatedPerson()
-		eval(TimePeriod.compareElapsedTimePeriodToDateRange($person.demographics.birthTime, evalTime, "5y") >= 0)
-	then
-		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "SeriesSelection: TargetSeries " + $ts);
-		$ts.setSelectedSeries(true);
-		$tss.setSelectedSeriesName($ts.seriesName);
-		$tss.setSeriesSelectionStatus(SeriesSelectionStatus.SERIES_SELECTION_COMPLETE);
-		update($tss);
-		update($ts);
-end
-
-// Pneumococcal: The Child Series applies if the patient is < 5 years old
-rule "SeriesSelection.SelectChildPNEUMOCOCCAL_SERIES"
-	dialect "mvel"
-	ruleflow-group "SeriesSelection^customSeriesSelectionRules"
-	salience 10
-	when
-		$tss : TargetSeriesSelection(seriesSelectionVaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS)
-		not TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", selectedSeries == true)
-		$ts : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.PNEUMOCOCCAL", seriesRules.seriesName == "SUPPORTED_SERIES.PneumococcalChildSeries", selectedSeries == false)
-		$person: EvaluatedPerson()
-		eval(TimePeriod.compareElapsedTimePeriodToDateRange($person.demographics.birthTime, evalTime, "5y") < 0)
 	then
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "SeriesSelection: TargetSeries " + $ts);
 		$ts.setSelectedSeries(true);
@@ -2555,7 +2510,7 @@ rule "SeriesSelection.SelectHIB_OMP_SERIESIfFirstDoseHibOMPBefore7MonthsAndOnlyO
 	when
 		$tss : TargetSeriesSelection(seriesSelectionVaccineGroup == "VACCINE_GROUP_CONCEPT.HIB", seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS)
 		not TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.HIB", selectedSeries == true)
-		$td : TargetDose(doseNumberInSeries == 1, isValid == true, $administrationDate : administrationDate, vaccineComponent.cdsConceptName == "VACCINE_CVX_49", $td1UniqueId : uniqueId)
+		$td : TargetDose(doseNumberInSeries == 1, isValid == true, $administrationDate : administrationDate, vaccineComponent.cdsConceptName == "VACCINE_CVX_49")
 		$ts: TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.HIB", $sn : seriesRules.seriesName == "SUPPORTED_SERIES.HIB_OMP_SERIES", selectedSeries == false,
 			containsTargetDose($td), $effectiveDoses : determineEffectiveNumberOfDosesInSeries, numberOfShotsAdministeredInSeries == 1)
 		not TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.HIB", seriesRules.seriesName != $sn, $validShotByDoseNumber : getValidShotByDoseNumber(1), $validShotByDoseNumber != null, $validShotByDoseNumber.getAdministrationDate() < $administrationDate)
@@ -2577,7 +2532,7 @@ rule "SeriesSelection.SelectHIB_OMP_SERIESIfTwoDosesHibOMPOneBefore7MonthsOtherB
 		$tss : TargetSeriesSelection(seriesSelectionVaccineGroup == "VACCINE_GROUP_CONCEPT.HIB", seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS)
 		not TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.HIB", selectedSeries == true)
 		$td1 : TargetDose(doseNumberInSeries == 1, isValid == true, $administrationDate1 : administrationDate, vaccineComponent.cdsConceptName == "VACCINE_CVX_49")
-		$td2 : TargetDose(doseNumberInSeries == 2, isValid == true, $administrationDate2 : administrationDate, vaccineComponent.cdsConceptName == "VACCINE_CVX_49", $td2UniqueId : uniqueId)
+		$td2 : TargetDose(doseNumberInSeries == 2, isValid == true, $administrationDate2 : administrationDate, vaccineComponent.cdsConceptName == "VACCINE_CVX_49")
 		$ts : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.HIB", $sn : seriesRules.seriesName == "SUPPORTED_SERIES.HIB_OMP_SERIES",	selectedSeries == false, containsTargetDose($td1), containsTargetDose($td2))
 		not TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.HIB", seriesRules.seriesName != $sn, $validShotByDoseNumber : getValidShotByDoseNumber(2), $validShotByDoseNumber != null, $validShotByDoseNumber.getAdministrationDate() < $administrationDate2)
 		$person : EvaluatedPerson($birthDate : demographics.birthTime)
@@ -2655,7 +2610,7 @@ rule "SeriesSelection(Hep A): Select default series if patient received a dose o
 		$tss : TargetSeriesSelection(seriesSelectionVaccineGroup == "VACCINE_GROUP_CONCEPT.HEP_A", seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS)
 		not TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.HEP_A", selectedSeries == true)
 		TargetSeries(targetSeriesIdentifier == $defaultSeries.targetSeriesIdentifier, selectedSeries == false)
-		$person : EvaluatedPerson($birthDate : demographics.birthTime,  $dateAt18yminus4d : TimePeriod.addTimePeriod(demographics.birthTime, "18y-4d"))
+		$person : EvaluatedPerson($dateAt18yminus4d : TimePeriod.addTimePeriod(demographics.birthTime, "18y-4d"))
 		TargetDose(associatedVaccineGroup == "VACCINE_GROUP_CONCEPT.HEP_A", isValid == true, doseNumberInSeries == 1, administrationDate < $dateAt18yminus4d)
 	then
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "SeriesSelection: TargetSeries " + $defaultSeries);
@@ -3016,10 +2971,10 @@ rule "SeriesSelection(Hep B): Select already completed series that was completed
 			$ts2numberOfDosesInSeries : seriesRules.numberOfDosesInSeries, $ts2numberOfDosesInSeries > $ts1numberOfDosesInSeries, $lastNecessaryShotAdministered2 : getValidShotByDoseNumber(seriesRules.numberOfDosesInSeries))
 		eval($seriesComplete1 == true && $seriesComplete2 == true && $lastNecessaryShotAdministered1 != null && $lastNecessaryShotAdministered2 != null &&
 			TimePeriod.differenceInDays($lastNecessaryShotAdministered1.getAdministrationDate(), $lastNecessaryShotAdministered2.getAdministrationDate()) == 0 &&
-			(($ts1.seriesName.equals("SUPPORTED_SERIES.HEP_B_2_DOSE_ADULT_SERIES") && $ts2.seriesName.equals($childAdolescentSeries.seriesName)) ||
-			 ($ts1.seriesName.equals("SUPPORTED_SERIES.HEP_B_2_DOSE_ADULT_SERIES") && $ts2.seriesName.equals("SUPPORTED_SERIES.HEP_B_3_DOSE_ADULT_SERIES")) ||
-			 ($ts1.seriesName.equals("SUPPORTED_SERIES.HEP_B_3_DOSE_ADULT_SERIES") && $ts2.seriesName.equals("SUPPORTED_SERIES.HEP_B_4_DOSE_ACCELERATED_TWINRIX_SERIES")) ||
-			 ($ts1.seriesName.equals("SUPPORTED_SERIES.HEP_B_3_DOSE_CHILD_ADOLESCENT_SERIES") && $ts2.seriesName.equals("SUPPORTED_SERIES.HEP_B_4_DOSE_CHILD_ADOLESCENT_SERIES"))))
+			(($ts1.getSeriesName().equals("SUPPORTED_SERIES.HEP_B_ADULT_2_DOSE_SERIES") && $ts2.getSeriesName().equals($childAdolescentSeries.getSeriesName())) ||
+			 ($ts1.getSeriesName().equals("SUPPORTED_SERIES.HEP_B_ADULT_2_DOSE_SERIES") && $ts2.getSeriesName().equals("SUPPORTED_SERIES.HEP_B_ADULT_3_DOSE_SERIES")) ||
+			 ($ts1.getSeriesName().equals("SUPPORTED_SERIES.HEP_B_ADULT_3_DOSE_SERIES") && $ts2.getSeriesName().equals("SUPPORTED_SERIES.HEP_B_4_DOSE_ACCELERATED_TWINRIX_SERIES")) ||
+			 ($ts1.getSeriesName().equals("SUPPORTED_SERIES.HEP_B_3_DOSE_CHILD_ADOLESCENT_SERIES") && $ts2.getSeriesName().equals("SUPPORTED_SERIES.HEP_B_4_DOSE_CHILD_ADOLESCENT_SERIES"))))
 	then
 		$ts1.setSelectedSeries(false);
 		$ts2.setSelectedSeries(true);
@@ -3128,7 +3083,7 @@ rule "ABSTRACT SeriesSelection(Hep B): (valid) Dose 1 is CVX 189 administered at
 		$td : TargetDose(associatedTargetSeries == $tsAdult2Dose, doseNumberInSeries == 1, isValid == true, administeredVaccine.cdsConceptName == "VACCINE_CVX_189")
 		not TargetDose(associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.HEP_B", associatedTargetSeries != $tsAdult2Dose, administrationDate < $td.administrationDate, isValid == true)
 		$person : EvaluatedPerson($dtDateAtAge18yMinus4d : TimePeriod.addTimePeriod(demographics.birthTime, "18y-4d"))
-		not TargetDose(associatedTargetSeries != $tsAdult2Dose, isValid == true, administrationDate < $dtDateAtAge18yMinus4d)
+		not TargetDose(associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.HEP_B", associatedTargetSeries != $tsAdult2Dose, isValid == true, administrationDate < $dtDateAtAge18yMinus4d)
 	then
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "ABSTRACT SeriesSelection: Dose 1 is CVX 189 administered at >= 18y-4d");
 end
@@ -3540,7 +3495,6 @@ rule "SeriesSelection(Hep B): Select 3-dose Twinrix Series if Hep A dose 1 is CV
         not TargetDose(associatedTargetSeries == $tsHepAFirstDoseSeries, doseNumberInSeries == 1, isValid == true, administeredVaccine.cdsConceptName != "VACCINE_CVX_104")
         $ts3DoseHepASeries : TargetSeries(seriesRules.vaccineGroup == "VACCINE_GROUP_CONCEPT.HEP_A", seriesName == "SUPPORTED_SERIES.HEP_A_ADULT_3_DOSE_SERIES")
         TargetDose(associatedTargetSeries == $ts3DoseHepASeries, doseNumberInSeries == 1, isValid == true, administeredVaccine.cdsConceptName == "VACCINE_CVX_104")
-        $td : TargetDose(associatedTargetSeries == $ts3DoseTwinrixSeries, doseNumberInSeries == 1, isValid == true, administeredVaccine.cdsConceptName == "VACCINE_CVX_104")
         not TargetDose(associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.HEP_B", isValid == true, administrationDate != $td.administrationDate)
 		TargetSeries(targetSeriesIdentifier == $ts3DoseTwinrixSeries.targetSeriesIdentifier, determineNumberOfDosesAdministeredInSeries() == 1)
 	then
@@ -3831,12 +3785,10 @@ function List getAllDosesAcrossListOfTargetSeries(List tss) {
 	while (iter.hasNext()) {
 		TargetSeries ts = (TargetSeries) iter.next();
 		Collection tsd = ts.getTargetDoses();
-		if (tsd != null) {
-			Iterator ii = tsd.iterator();
-			while (ii.hasNext()) {
-				TargetDose td = (TargetDose) ii.next();
-				tds.add(td);
-			}
+		Iterator ii = tsd.iterator();
+		while (ii.hasNext()) {
+			TargetDose td = (TargetDose) ii.next();
+			tds.add(td);
 		}
 	}
 

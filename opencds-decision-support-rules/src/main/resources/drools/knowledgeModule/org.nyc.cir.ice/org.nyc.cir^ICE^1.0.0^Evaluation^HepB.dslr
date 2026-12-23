@@ -5,10 +5,10 @@ import org.opencds.vmr.v1_0.internal.EvaluatedPerson;
 import org.cdsframework.ice.service.DoseStatus;
 import org.cdsframework.ice.service.ICEFactTypeFinding;
 import org.cdsframework.ice.service.ICELogicHelper;
+import org.cdsframework.ice.service.ICEIntervalFactTypeFinding.IntervalFactType;
 import org.cdsframework.ice.util.TimePeriod;
 import org.cdsframework.ice.util.TimePeriod.DurationType;
 import org.cdsframework.ice.service.RecommendationStatus;
-import org.cdsframework.ice.service.Schedule;
 import org.cdsframework.ice.service.SeriesRules;
 import org.cdsframework.ice.supportingdatatmp.SupportedFactConcept;
 import org.cdsframework.ice.service.TargetDose;
@@ -31,7 +31,6 @@ rule "Hep B: Verify Adherence to the Maximum Valid Age for the Vaccine if HepB H
         	- the vaccine administered has a maximum valid age
         	- make note of the Associated Series as $oTargetSeries
         The patient information $oEvaluatedPerson must be known to complete writing this rule
-        	- make note of the patient's birthdate as $dtBirthDate
         Confirm the age of the patient $oEvaluatedPerson at the time the vaccine was administered for dose $oTargetDose is greater than the maximum allowable age for the vaccine
 	then
 		Include the reason for shot $oTargetDose Invalid due to "Insufficient Antigen"
@@ -51,7 +50,6 @@ rule "Hep B: Verify Adherence to the Maximum Valid Age for the Vaccine if Hep B 
        		- the vaccine administered has a maximum valid age
        		- make note of the Associated Series as $oTargetSeries
 		The patient information $oEvaluatedPerson must be known to complete writing this rule
-        	- make note of the patient's birthdate as $dtBirthDate
 		Confirm the age of the patient $oEvaluatedPerson at the time the vaccine was administered for dose $oTargetDose is greater than the maximum allowable age for the vaccine
     then
         Include the reason for shot $oTargetDose Invalid due to "Insufficient Antigen"
@@ -79,60 +77,6 @@ rule "Hep B: CVX 193 administered at age 18 years or older is Invalid due to Ins
 end
 
 /**
- * Abolute minimum interval between doses 1 and 3 in HepB 3-dose Twinrix Series is 6 months - 4 days
- */
-rule "Hep B: Ensure the Absolute Minimum Interval Between Doses 1 and 3 in the HepB 3-dose Twinrix Series is >= 6m-4d"
-	dialect "mvel"
-	ruleflow-group "HistoryEvaluation^customEvaluationRule"
-	when
-		There is an Administered Shot $currentDose that needs to be evaluated
-			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.HEP_B"
-			- the shot belongs to the series with name "SUPPORTED_SERIES.HEP_B_3_DOSE_TWINRIX_SERIES"
-			- the Dose Number in the Series is == 3
-			- make note of the date this shot was administered as $dtAdministrationDateCurrentDose
-			- make note of the Associated Series as $associatedTargetSeries
-		There is a Series $targetSeries identified by $associatedTargetSeries
-			- the Series is not complete
-		There is an Administered Shot $previousDose
-			- the Shot belongs to the Series $associatedTargetSeries
-			- the dose number in the series is == 1
-			- that has already been evaluated and whose shot validity is VALID
-			- make note of the date this shot was administered as $dtAdministrationDatePreviousDose
-		Confirm Elapsed time between $dtAdministrationDatePreviousDose and $dtAdministrationDateCurrentDose < "6m-4d"
-	then
-		Include the reason for shot $currentDose Invalid due to "Below Minimum Interval"
-		Record that this dose rule was Processed for the TargetDose $currentDose
-		Log that this dose rule fired for the dose $currentDose in the Series $associatedTargetSeries
-end
-
-/**
- * Abolute minimum interval between doses 1 and 4 in HepB 4-dose Accelerated Twinrix Series is 12 months - 4 days
- */
-rule "Hep B: Ensure the Absolute Minimum Interval Between Doses 1 and 4 in the HepB 4-dose Accelerated Twinrix Series is >= 12m-4d"
-	dialect "mvel"
-	ruleflow-group "HistoryEvaluation^customEvaluationRule"
-	when
-		There is an Administered Shot $currentDose that needs to be evaluated
-			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.HEP_B"
-			- the shot belongs to the series with name "SUPPORTED_SERIES.HEP_B_4_DOSE_ACCELERATED_TWINRIX_SERIES"
-			- the Dose Number in the Series is == 4
-			- make note of the date this shot was administered as $dtAdministrationDateCurrentDose
-			- make note of the Associated Series as $associatedTargetSeries
-		There is a Series $targetSeries identified by $associatedTargetSeries
-			- the Series is not complete
-		There is an Administered Shot $previousDose
-			- the Shot belongs to the Series $associatedTargetSeries
-			- the dose number in the series is == 1
-			- that has already been evaluated and whose shot validity is VALID
-			- make note of the date this shot was administered as $dtAdministrationDatePreviousDose
-		Confirm Elapsed time between $dtAdministrationDatePreviousDose and $dtAdministrationDateCurrentDose < "12m-4d"
-	then
-		Include the reason for shot $currentDose Invalid due to "Below Minimum Interval"
-		Record that this dose rule was Processed for the TargetDose $currentDose
-		Log that this dose rule fired for the dose $currentDose in the Series $associatedTargetSeries
-end
-
-/**
  * Suppress minimum interval check between non-consecutive doses when evaluating a CVX 189 if HEPLISAV-B exception applies
  */
 rule "Hep B: Suppress check of the absolute minimum interval between doses when evaluating a CVX 189 if HEPLISAV-B Exception applies"
@@ -155,99 +99,39 @@ rule "Hep B: Suppress check of the absolute minimum interval between doses when 
 		Confirm Elapsed time between $dtAdministrationDatePriorCVXdose and $dtAdministrationDateCurrentShot >= "24d"
 	then
 	    Insert an IceFact "HEPLISAV-B Applies" with TargetDose $currentDose and TargetSeries $associatedTargetSeries into Working Memory
+		Insert an Evaluation IceIntervalFact SupportedFactConcept._DOSE_INTERVAL_OVERRIDE.conceptCodeValue with TargetDoses $priorCVX189dose and $currentDose into Working Memory
 		Record that this dose rule was Processed for the TargetDose $currentDose
 		Log that this dose rule fired for the dose $currentDose in the Series $associatedTargetSeries
 end
 
-/**
- * Absolute minimum interval between doses 1 and 3 in HepB 3-dose Child/Adolescent Series is 108 days
- */
-rule "Hep B: Ensure the Absolute Minimum Interval Between Doses 1 and 3 in the HepB 3-dose Child/Adolescent Series is >= 108d"
+rule "Hep B: Override every non-sequential dose pair when HEPLISAV-B Exception applies"
 	dialect "mvel"
 	ruleflow-group "HistoryEvaluation^customEvaluationRule"
+	// Run after HEPLISAV-B eligibility (100) and before the generic non-sequential check (-1).
+	salience 99
 	when
 		There is an Administered Shot $currentDose that needs to be evaluated
 			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.HEP_B"
-			- the shot belongs to the series with name "SUPPORTED_SERIES.HEP_B_3_DOSE_CHILD_ADOLESCENT_SERIES"
-			- the Dose Number in the Series is == 3
-			- make note of the date this shot was administered as $dtAdministrationDateCurrentDose
 			- make note of the Associated Series as $associatedTargetSeries
-		There is a Series $targetSeries identified by $associatedTargetSeries
-			- the Series is not complete
+			- make note of the dose number as $currentDoseNumber
+			- make note of the date this shot was administered as $currentDoseDate
+		There is an IceFact $heplisavApplies
+			- that has associated administered shot $currentDose
+			- that has associated series $associatedTargetSeries
+			- that has finding "HEPLISAV-B Applies"
 		There is an Administered Shot $previousDose
-			- the Shot belongs to the Series $associatedTargetSeries
-			- the dose number in the series is == 1
+			- the shot belongs to the Series $associatedTargetSeries
 			- that has already been evaluated and whose shot validity is VALID
-			- make note of the date this shot was administered as $dtAdministrationDatePreviousDose
-        There does not exist an IceFact
-            - that has associated administered shot $currentDose
-            - that has associated series $associatedTargetSeries
-            - that has finding "HEPLISAV-B Applies"
-		Confirm Elapsed time between $dtAdministrationDatePreviousDose and $dtAdministrationDateCurrentDose < "108d"
+			- the shot is not ignored
+			- the dose number in the series is < $currentDoseNumber - 1
+			- the administration date of the shot is < $currentDoseDate
+		There does not exist an IceIntervalFact
+			- that has IceIntervalFact type IntervalFactType.EVALUATION
+			- that has IceIntervalFact finding SupportedFactConcept._DOSE_INTERVAL_OVERRIDE.conceptCodeValue
+			- that has IceIntervalFact previously administered shot $previousDose
+			- that has IceIntervalFact current administered shot $currentDose
 	then
-		Include the reason for shot $currentDose Invalid due to "Below Minimum Interval"
-		Record that this dose rule was Processed for the TargetDose $currentDose
-		Log that this dose rule fired for the dose $currentDose in the Series $associatedTargetSeries
-end
-
-/**
- * Absolute minimum interval between doses 1 and 4 in HepB 4-dose Child/Adolescent Series is 108 days
- */
-rule "Hep B: Ensure the Absolute Minimum Interval Between Doses 1 and 4 in the HepB 4-dose Child/Adolescent Series is >= 108d"
-	dialect "mvel"
-	ruleflow-group "HistoryEvaluation^customEvaluationRule"
-	when
-		There is an Administered Shot $currentDose that needs to be evaluated
-			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.HEP_B"
-			- the shot belongs to the series with name "SUPPORTED_SERIES.HEP_B_4_DOSE_CHILD_ADOLESCENT_SERIES"
-			- the Dose Number in the Series is == 4
-			- make note of the date this shot was administered as $dtAdministrationDateCurrentDose
-			- make note of the Associated Series as $associatedTargetSeries
-		There is a Series $targetSeries identified by $associatedTargetSeries
-			- the Series is not complete
-		There is an Administered Shot $previousDose
-			- the Shot belongs to the Series $associatedTargetSeries
-			- the dose number in the series is == 1
-			- that has already been evaluated and whose shot validity is VALID
-			- make note of the date this shot was administered as $dtAdministrationDatePreviousDose
-        There does not exist an IceFact
-            - that has associated administered shot $currentDose
-            - that has associated series $associatedTargetSeries
-            - that has finding "HEPLISAV-B Applies"
-		Confirm Elapsed time between $dtAdministrationDatePreviousDose and $dtAdministrationDateCurrentDose < "108d"
-	then
-		Include the reason for shot $currentDose Invalid due to "Below Minimum Interval"
-		Record that this dose rule was Processed for the TargetDose $currentDose
-		Log that this dose rule fired for the dose $currentDose in the Series $associatedTargetSeries
-end
-
-/**
- * Absolute minimum interval between doses 2 and 4 in HepB 4-dose Child/Adolescent Series is 52 days
- */
-rule "Hep B: Ensure the Absolute Minimum Interval Between Doses 2 and 4 in the HepB 4-dose Child/Adolescent Series is >= 52d"
-	dialect "mvel"
-	ruleflow-group "HistoryEvaluation^customEvaluationRule"
-	when
-		There is an Administered Shot $currentDose that needs to be evaluated
-			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.HEP_B"
-			- the shot belongs to the series with name "SUPPORTED_SERIES.HEP_B_4_DOSE_CHILD_ADOLESCENT_SERIES"
-			- the Dose Number in the Series is == 4
-			- make note of the date this shot was administered as $dtAdministrationDateCurrentDose
-			- make note of the Associated Series as $associatedTargetSeries
-		There is a Series $targetSeries identified by $associatedTargetSeries
-			- the Series is not complete
-		There is an Administered Shot $previousDose
-			- the Shot belongs to the Series $associatedTargetSeries
-			- the dose number in the series is == 2
-			- that has already been evaluated and whose shot validity is VALID
-			- make note of the date this shot was administered as $dtAdministrationDatePreviousDose
-		There does not exist an IceFact
-		    - that has associated administered shot $currentDose
-		    - that has associated series $associatedTargetSeries
-		    - that has finding "HEPLISAV-B Applies"
-		Confirm Elapsed time between $dtAdministrationDatePreviousDose and $dtAdministrationDateCurrentDose < "52d"
-	then
-		Include the reason for shot $currentDose Invalid due to "Below Minimum Interval"
+		Insert an Evaluation IceIntervalFact SupportedFactConcept._DOSE_INTERVAL_OVERRIDE.conceptCodeValue with TargetDoses $previousDose and $currentDose into Working Memory
 		Record that this dose rule was Processed for the TargetDose $currentDose
 		Log that this dose rule fired for the dose $currentDose in the Series $associatedTargetSeries
 end
@@ -256,7 +140,7 @@ end
  * If a patient in the Hep B Adult 3-dose series receives target dose 3 that is invalid (e.g. due to minimum interval violation), there is
  * no minimum interval between the next-to-last shot (invalid shot) and dose 3 (the final dose), but the patient must a.) meet the
  * minimum interval between dose 2 and the final dose and b.) meet the minimum interval between dose 1 and dose 3.
- * (Note that sub-rule a is handled by a general rule and sub-rule b is handled by another rule below)
+ * (Note that sub-rule a is handled by a general rule and sub-rule b is handled by the configured dose 1 to dose 3 interval)
  */
 rule "Hep B: Enough is Enough Rule"
 	dialect "mvel"
@@ -268,7 +152,6 @@ rule "Hep B: Enough is Enough Rule"
 			- the shot belongs to the series with name "SUPPORTED_SERIES.HEP_B_ADULT_3_DOSE_SERIES"
 			- the dose number in the series is == 3
 			- the administered shot number is >= 4
-			- make note of the administered shot number as $nAdministeredShotNumber
 			- make note of the date this shot was administered as $dtAdministrationDateCurrentDose
 			- make note of the Associated Series as $associatedTargetSeries
 		There is an Administered Shot $doseTwo
@@ -286,42 +169,10 @@ rule "Hep B: Enough is Enough Rule"
 			- the number of doses required to complete this series is >= 3
 			- make note of the absolute minimum interval for dose 2 in this series as $minIntervalDoseTwo
 		The patient information $oEvaluatedPerson must be known to complete writing this rule
-			- make note of the patient's birthdate as $dtBirthDate
 		Confirm elapsed time between $dtAdministrationDateDoseTwo and $dtAdministrationDateCurrentDose >= $minIntervalDoseTwo
 	then
 		Record that this dose rule was Processed for the TargetDose $currentDose
 		Log that this dose rule fired for the dose $currentDose in the Series $targetSeries
-end
-
-/**
- * Absolute minimum interval between doses 1 and 3 in the Adult 3-Dose Series is 16w-4d (Enough is Enough sub-rule b)
- */
-rule "Hep B: Ensure the Absolute Minimum Interval Between Doses 1 and 3 in the 3-dose Adult Series is >= 16w-4d"
-	dialect "mvel"
-	ruleflow-group "HistoryEvaluation^customEvaluationRule"
-	when
-		There is an Administered Shot $currentDose that needs to be evaluated
-			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.HEP_B"
-			- the shot belongs to the series with name "SUPPORTED_SERIES.HEP_B_ADULT_3_DOSE_SERIES"
-			- the Dose Number in the Series is == 3
-			- make note of the date this shot was administered as $dtAdministrationDateCurrentDose
-			- make note of the Associated Series as $associatedTargetSeries
-		There is a Series $targetSeries identified by $associatedTargetSeries
-			- the Series is not complete
-		There is an Administered Shot $previousDose
-			- the Shot belongs to the Series $associatedTargetSeries
-			- the dose number in the series is == 1
-			- that has already been evaluated and whose shot validity is VALID
-			- make note of the date this shot was administered as $dtAdministrationDatePreviousDose
-        There does not exist an IceFact
-            - that has associated administered shot $currentDose
-            - that has associated series $associatedTargetSeries
-            - that has finding "HEPLISAV-B Applies"
-		Confirm Elapsed time between $dtAdministrationDatePreviousDose and $dtAdministrationDateCurrentDose < "16w-4d"
-	then
-		Include the reason for shot $currentDose Invalid due to "Below Minimum Interval"
-		Record that this dose rule was Processed for the TargetDose $currentDose
-		Log that this dose rule fired for the dose $currentDose in the Series $associatedTargetSeries
 end
 
 rule "Hep B: Mark Series Complete if Two Adult Doses Given to Patient between >= 11 and < 16 Years of Age"
@@ -414,6 +265,8 @@ rule "Hep B: When evaluating a CVX 189 and the series is complete, if there is a
 		Set the Shot Status of $interveningOrEarlierShot to Accepted
 		Include the reason for shot $interveningOrEarlierShot Accepted due to "Vaccine Not Counted Based on Most Recent Vaccine Given"
 		Refresh all facts for the shot $interveningOrEarlierShot
+		Set Dose Number of $doseCVX189Other to $targetSeries.determineEffectiveNumberOfDosesInSeriesByDate($doseCVX189Other.administrationDate, true)
+		Set Dose Number of $doseCVX189 to $targetSeries.determineEffectiveNumberOfDosesInSeriesByDate($doseCVX189.administrationDate, true)
 		Record that this dose rule was Processed for the TargetDose $interveningOrEarlierShot
 		Log that this dose rule fired for the dose $interveningOrEarlierShot in the Series $targetSeries
 end
@@ -495,6 +348,8 @@ rule "Hep B: In Adult Series, remove evaluation reason VACCINE_NOT_ALLOWED_FOR_T
 		There does not exist an administered shot
 			- the shot belongs to the Series $targetSeries
 			- the administered shot number is > $shotNumber
+		// Retain a reason when this unsupported candidate would otherwise remain INVALID with an empty reason set.
+		Confirm the variable $targetShot.getInvalidReasons().size() is > 1
 	then
 		Remove Evaluation Reason "EVALUATION_REASON_CONCEPT.VACCINE_NOT_ALLOWED_FOR_THIS_DOSE" from Shot $currentShot
 		Record that this dose rule was processed for the TargetDose $currentShot

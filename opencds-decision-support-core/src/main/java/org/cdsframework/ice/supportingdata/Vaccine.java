@@ -10,7 +10,7 @@ public record Vaccine(@NotEmpty
                       String codeSystem,
                       @NotEmpty
                       String codeSystemName,
-                      @NotEmpty
+                      // Optional: series plans leave vaccine display names to the SUPPORTED_VACCINES code system.
                       String displayName) implements BaseConceptDescriptor
 {
     @NonNull

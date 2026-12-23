@@ -6,11 +6,13 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 
 import org.cdsframework.cds.CdsConcept;
 import org.cdsframework.cds.supportingdata.LocallyCodedCdsListItem;
+import org.cdsframework.ice.config.IceProperties;
 import org.cdsframework.ice.supportingdata.BaseDataEvaluationReason;
 import org.cdsframework.ice.supportingdata.BaseDataRecommendationReason;
 import org.cdsframework.ice.supportingdata.ICEConceptType;
@@ -211,7 +213,8 @@ public class PayloadHelper
      * @param s           The schedule containing supporting data
      * @return Supplemental text reason coding(s) based on supplemental text output mode, or null if reason not found
      */
-    private static List<CD> getOutboundCDForSupplementalTextReason(final String pReasonCode, final Schedule s)
+    private static List<CD> getOutboundCDForSupplementalTextReason(final String pReasonCode, final Schedule s,
+            final IceProperties.SupplementalTextMode supplementalTextMode)
     {
         final String _METHODNAME = "getOutboundCDForSupplementalTextReason(): ";
 
@@ -260,7 +263,7 @@ public class PayloadHelper
         if (newResult != null)
             newResult.setOriginalText(null);
 
-        return (switch (s.getSupplementalTextMode())
+        return (switch (supplementalTextMode)
         {
             case LEGACY -> List.of(legacyResult);
             case CODED ->
@@ -393,27 +396,28 @@ public class PayloadHelper
     private final boolean outputSupplementalText;
     private final boolean outputScheduleAuthorities;
     private final boolean outputVaccineGroupRulesArtifact;
+    private final IceProperties.SupplementalTextMode supplementalTextMode;
 
     public PayloadHelper(final Schedule backingSchedule, final Drools drools, final Map<String, Object> namedObjects,
             final boolean outputSupplementalText, final boolean outputScheduleAuthorities,
-            final boolean outputVaccineGroupRulesArtifact)
+            final boolean outputVaccineGroupRulesArtifact, final IceProperties.SupplementalTextMode supplementalTextMode)
     {
         this(backingSchedule, drools == null ? null : drools::insert, namedObjects, outputSupplementalText,
-                outputScheduleAuthorities, outputVaccineGroupRulesArtifact);
+                outputScheduleAuthorities, outputVaccineGroupRulesArtifact, supplementalTextMode);
     }
 
     // Classic MVEL supplies KnowledgeHelper; the executable model supplies Drools.
     public PayloadHelper(final Schedule backingSchedule, final KnowledgeHelper drools, final Map<String, Object> namedObjects,
             final boolean outputSupplementalText, final boolean outputScheduleAuthorities,
-            final boolean outputVaccineGroupRulesArtifact)
+            final boolean outputVaccineGroupRulesArtifact, final IceProperties.SupplementalTextMode supplementalTextMode)
     {
         this(backingSchedule, drools == null ? null : drools::insert, namedObjects, outputSupplementalText,
-                outputScheduleAuthorities, outputVaccineGroupRulesArtifact);
+                outputScheduleAuthorities, outputVaccineGroupRulesArtifact, supplementalTextMode);
     }
 
     private PayloadHelper(final Schedule backingSchedule, final Consumer<Object> factInserter,
             final Map<String, Object> namedObjects, final boolean outputSupplementalText, final boolean outputScheduleAuthorities,
-            final boolean outputVaccineGroupRulesArtifact)
+            final boolean outputVaccineGroupRulesArtifact, final IceProperties.SupplementalTextMode supplementalTextMode)
     {
         if (backingSchedule == null || !backingSchedule.isScheduleInitialized())
         {
@@ -442,6 +446,8 @@ public class PayloadHelper
         this.outputSupplementalText = outputSupplementalText;
         this.outputScheduleAuthorities = outputScheduleAuthorities;
         this.outputVaccineGroupRulesArtifact = outputVaccineGroupRulesArtifact;
+        // Sessions run without the ICE plugin, such as focused rule tests, keep the original vMR representation.
+        this.supplementalTextMode = Objects.requireNonNullElse(supplementalTextMode, IceProperties.SupplementalTextMode.LEGACY);
     }
 
     @SuppressWarnings("unused")
@@ -494,6 +500,8 @@ public class PayloadHelper
 
         // Administration Time Interval
         embeddedSAE.setAdministrationTimeInterval(incomingSAE.getAdministrationTimeInterval());
+        embeddedSAE.setAdministrationLowTimestamp(incomingSAE.getAdministrationLowTimestamp());
+        embeddedSAE.setAdministrationHighTimestamp(incomingSAE.getAdministrationHighTimestamp());
 
         // Validity flag
         final BL lSAEValidity = new BL();
@@ -547,8 +555,9 @@ public class PayloadHelper
                 createSeriesDisplayObservation(lCollectionOfSeriesDisplaysObs.getId(), focalPersonId,
                         targetDose.getSeriesDisplaySelectionType(), targetDose.getEvaluatedSeriesName());
 
-        // Add season if target series has a season
+        // Add season if target series has a season that is reported for the administration date
         Optional.ofNullable(targetDose.getEvaluatedSeriesSeason())
+                .filter(season -> season.isOutputForDate(targetDose.getAdministrationDate()))
                 .ifPresent(season -> createSeasonObservation(lSeriesDisplayObservation.getId(),
                         "Season-" + ICELogicHelper.generateUniqueString(), focalPersonId, season));
     }
@@ -613,6 +622,8 @@ public class PayloadHelper
                 createCD("2.16.840.1.113883.6.5", "384810002", "Immunization/vaccination management (procedure)", "SNOMED CT"));
         // Administration Time Interval
         lSAE.setAdministrationTimeInterval(sae.getAdministrationTimeInterval());
+        lSAE.setAdministrationLowTimestamp(sae.getAdministrationLowTimestamp());
+        lSAE.setAdministrationHighTimestamp(sae.getAdministrationHighTimestamp());
         // AdministrableSubstance sae
         // AdministrableSubstance (new)
         sae.getSubstance().setToBeReturned(true);
@@ -894,9 +905,9 @@ public class PayloadHelper
                         if (outputSupplementalText || !lSupplementalTextToOutput)
                         {
                             if (lSupplementalTextToOutput)
-                                interpretations.addAll(
-                                        Optional.ofNullable(getOutboundCDForSupplementalTextReason(interp, this.backingSchedule))
-                                                .orElseGet(ArrayList::new));
+                                interpretations.addAll(Optional.ofNullable(
+                                                getOutboundCDForSupplementalTextReason(interp, backingSchedule, supplementalTextMode))
+                                        .orElseGet(ArrayList::new));
                             else
                             {
                                 final CD localCDInterp = getLocalCodeForEvaluationReason(interp, this.backingSchedule);
@@ -981,7 +992,8 @@ public class PayloadHelper
                         if (lSupplementalTextFound)
                         {
                             interpretations.addAll(Optional.ofNullable(
-                                            getOutboundCDForSupplementalTextReason(recommendationReasonCode, this.backingSchedule))
+                                            getOutboundCDForSupplementalTextReason(recommendationReasonCode, backingSchedule,
+                                                    supplementalTextMode))
                                     .map(cdList -> cdList.stream().filter(cd -> !interpretations.contains(cd)).toList())
                                     .orElseGet(ArrayList::new));
                         }
@@ -1111,11 +1123,8 @@ public class PayloadHelper
         // Observation Value (make a copy of the CD so that it can be safely modified)
         final String seasonName = targetSeason.getSeasonName();
         final ObservationValue lSeasonToDisplayObsValue = new ObservationValue();
-        Optional.ofNullable(this.backingSchedule.getICESupportingDataConfiguration()
-                        .getSupportedCdsConcepts()
-                        .getCdsListItemAssociatedWithICEConceptTypeAndICEConcept(ICEConceptType.SEASON,
-                                new CdsConcept(targetSeason.getSeasonName())))
-                .map(LocallyCodedCdsListItem::getCdsListItemCD)
+        Optional.ofNullable(
+                        this.backingSchedule.getICESupportingDataConfiguration().getSupportedSeasons().getSeasonCoding(targetSeason))
                 .map(PayloadHelper::copyCD)
                 .ifPresentOrElse(lSeasonToDisplayObsValue::setConcept, () ->
                 {
@@ -1335,7 +1344,7 @@ public class PayloadHelper
     @SuppressWarnings("unused")
     public void outputSeriesDisplaySelectionsAndDosesRemainingInEmbeddedSubstanceAdministrationProposals(final String focalPersonId,
             final List<SeriesDisplaySelection> pSeriesDisplays, final SubstanceAdministrationProposal pSAP,
-            final Boolean outputNumberOfDosesRemaining) throws IllegalArgumentException
+            final Boolean outputNumberOfDosesRemaining, final LocalDate evalTime) throws IllegalArgumentException
     {
         final String _METHODNAME = "outputSeriesDisplaySelectionsAndDosesRemainingInEmbeddedSubstanceAdministrationProposals: ";
         if (pSAP == null || pSeriesDisplays == null)
@@ -1352,6 +1361,11 @@ public class PayloadHelper
         final ObservationResult lCollectionOfSeriesDisplaysObs =
                 createSeriesDisplayCollectionObservation(pSAP.getId(), focalPersonId);
 
+        // A forecast's season is reported for its forecast date, or for the evaluation date when there is no forecast date
+        final LocalDate seasonOutputDate = Optional.ofNullable(pSAP.getProposedAdministrationTimeInterval())
+                .map(IVLDate::getLow)
+                .orElse(evalTime);
+
         // Loop through all the scored series selections for display
         for (final SeriesDisplaySelection lSDS : pSeriesDisplays)
         {
@@ -1360,11 +1374,11 @@ public class PayloadHelper
                     createSeriesDisplayObservation(lCollectionOfSeriesDisplaysObs.getId(), focalPersonId,
                             lSDS.getSeriesDisplaySelectionType(), lSDS.getTargetSeries().getSeriesName());
 
-            // Create an ObservationResult for the season if the target series has an associated season
+            // Create an ObservationResult for the season if the target series has a season reported for the forecast date
             Optional.ofNullable(lSDS.getTargetSeries().getTargetSeason())
+                    .filter(season -> season.isOutputForDate(seasonOutputDate))
                     .ifPresent(season -> createSeasonObservation(lSeriesToDisplayObs.getId(),
-                            "Season-" + ICELogicHelper.generateUniqueString(), focalPersonId,
-                            lSDS.getTargetSeries().getTargetSeason()));
+                            "Season-" + ICELogicHelper.generateUniqueString(), focalPersonId, season));
 
             // Doses Remaining - Embed the number of doses remaining for the series within the series display type
             if (outputNumberOfDosesRemaining)

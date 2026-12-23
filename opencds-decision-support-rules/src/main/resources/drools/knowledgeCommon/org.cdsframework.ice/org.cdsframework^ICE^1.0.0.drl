@@ -1,29 +1,20 @@
 package knowledgeCommon.org.cdsframework.ice;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import org.opencds.vmr.v1_0.internal.AdministrableSubstance;
 import org.opencds.vmr.v1_0.internal.ClinicalStatement;
-import org.opencds.vmr.v1_0.internal.ClinicalStatementRelationship;
 import org.opencds.vmr.v1_0.internal.EntityBase;
 import org.opencds.vmr.v1_0.internal.EvaluatedPerson;
 import org.opencds.vmr.v1_0.internal.EvalTime;
 import org.opencds.vmr.v1_0.internal.ObservationResult;
-import org.opencds.vmr.v1_0.internal.ObservationValue;
 import org.opencds.vmr.v1_0.internal.SubstanceAdministrationEvent;
 import org.opencds.vmr.v1_0.internal.SubstanceAdministrationProposal;
 import org.opencds.vmr.v1_0.internal.concepts.ImmunizationConcept;
 import org.opencds.vmr.v1_0.internal.concepts.ObservationCodedValueConcept;
 import org.opencds.vmr.v1_0.internal.concepts.ObservationFocusConcept;
 import org.opencds.vmr.v1_0.internal.datatypes.BL;
-import org.opencds.vmr.v1_0.internal.datatypes.CD;
-import org.opencds.vmr.v1_0.internal.datatypes.INT;
-import org.opencds.vmr.v1_0.internal.datatypes.IVLDate;
 import org.cdsframework.ice.service.DateFactType;
 import org.cdsframework.ice.service.DiseaseImmunity;
 import org.cdsframework.ice.service.DoseRule;
@@ -39,6 +30,7 @@ import org.cdsframework.ice.service.Recommendation;
 import org.cdsframework.ice.service.RecommendationStatus;
 import org.cdsframework.ice.service.Schedule;
 import org.cdsframework.ice.service.Season;
+import org.cdsframework.ice.service.SeasonalConfiguration;
 import org.cdsframework.ice.service.SeriesRules;
 import org.cdsframework.ice.service.SeriesDisplaySelection;
 import org.cdsframework.ice.service.SeriesDisplaySelectionType;
@@ -54,7 +46,6 @@ import org.cdsframework.ice.supportingdatatmp.SupportedFactConcept;
 import org.cdsframework.ice.util.TimePeriod;
 import org.cdsframework.ice.util.TimePeriod.DurationType;
 import org.cdsframework.ice.service.Vaccine;
-import org.cdsframework.ice.service.VaccineComponent;
 import accumulate org.cdsframework.ice.service.DateMinAccumulateFunction minDate;
 import accumulate org.cdsframework.ice.service.DateMaxAccumulateFunction maxDate;
 
@@ -79,6 +70,7 @@ global java.lang.Boolean outputSeriesInformationForEvaluations;
 global java.lang.Boolean outputSeriesInformationForRecommendations;
 global java.lang.Boolean outputScheduleAuthorities;
 global java.lang.Boolean outputVaccineGroupRulesArtifact;
+global org.cdsframework.ice.config.IceProperties.SupplementalTextMode supplementalTextMode;
 global java.lang.Boolean disableCovid19DoseNumberReset;
 global java.lang.Boolean disableOutputEarliestOverdueDatesForPneumococcalAdultSeries;
 global java.lang.String iceVersion;
@@ -274,27 +266,35 @@ end
 /**
  * General Design rule... Do not Edit
  */
+rule "InitializeSeriesAndSeasons: Prepare request-owned seasonal configuration"
+	ruleflow-group "InitializeSeriesAndSeasons"
+	dialect "java"
+	salience 25
+	when
+		not SeasonalConfiguration()
+		$administrations : List() from collect(SubstanceAdministrationEvent())
+		$immunizations : List() from collect(ImmunizationConcept())
+	then
+		insert(schedule.createSeasonalConfiguration(evalTime, $administrations, $immunizations, vaccineGroupExclusions));
+end
+
+/**
+ * General Design rule... Do not Edit
+ */
 rule "InitializeSeriesAndSeasons: Load SeriesRules and TargetDoseInitializationTracker on to Fact List"
 	ruleflow-group "InitializeSeriesAndSeasons"
 	dialect "java"
 	salience 20
 	when
+		$configuration : SeasonalConfiguration()
 		not SeriesRules()
 	then
-		List<SeriesRules> allCandidates = schedule.getSeriesRulesExcludingVaccineGroupExclusions(vaccineGroupExclusions);
-		if (allCandidates != null) {
-			Iterator<SeriesRules> iter = allCandidates.iterator();
-			if (iter == null) {
-				ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "iter is null");
-			}
-			while(iter.hasNext()) {
-				SeriesRules s = iter.next();
-				if (s == null) {
-					ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "SeriesRules S == null");
-				}
-				insert(s);
-				ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "Loaded SeriesRules object on the fact list: " + s.getSeriesName());
-			}
+		List<SeriesRules> allCandidates = $configuration.series();
+		Iterator<SeriesRules> iter = allCandidates.iterator();
+		while(iter.hasNext()) {
+			SeriesRules s = iter.next();
+			insert(s);
+			ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "Loaded SeriesRules object on the fact list: " + s.getSeriesName());
 		}
 		TargetDoseInitializationTracker tdit = new TargetDoseInitializationTracker();
 		insert(tdit);
@@ -328,7 +328,8 @@ rule "InitializeSeriesAndSeasons: Load Default Seasons on to FactList if not alr
 	dialect "mvel"
 	salience 15
 	when
-		$defaultSeason : Season(isDefaultSeason() == true) from schedule.getSeasonsExcludingVaccineGroupExclusions(vaccineGroupExclusions)
+		$configuration : SeasonalConfiguration()
+		$defaultSeason : Season(isDefaultSeason() == true) from $configuration.seasons()
 		not Season(this == $defaultSeason)
 		$tseasons : TargetSeasons()
 	then
@@ -433,7 +434,7 @@ rule "CandidateSeriesIdentification: Initialize TargetSeries for *Current* Seaso
 	dialect "mvel"
 	salience 100
 	when
-		$s : SeriesRules(seasons != null, seasons.size() > 0, $vg : vaccineGroup)
+		$s : SeriesRules(seasons != null, seasons.size() > 0)
 		not ICEFactTypeFinding(iceResultFinding == SupportedFactConcept._CANDIDATE_SERIES_IDENTIFICATION_DEFAULT_RULE_OVERRIDE.conceptCodeValue, associatedSeriesRules == $s)
 		$season : Season(isDefaultSeason() == false, isDefinedBySeriesTableRules() == true, dateIsApplicableToSeason(evalTime)) from $s.seasons
 		not (TargetSeries(seriesName == $s.seriesName, targetSeason != null, targetSeason.isDefaultSeason() == false, targetSeason == $season))
@@ -448,14 +449,17 @@ end
 
 /**
  * General Design rule... Do not Edit
+ * For annual vaccine groups (RSV and influenza) the default season applies only before the first explicitly defined season;
+ * later dates belong to explicit or generated seasons, or to no season after the final supported season.
  */
-rule "CandidateSeriesIdentification: Initialize *Current* Season TargetSeries with Default Season Parameters if Current Not Defined for the Vaccine Group"
+rule "CandidateSeriesIdentification: Initialize *Current* Season TargetSeries with Default Season Parameters if Current Not Defined for the Vaccine Group and the Default Season Applies to the Evaluation Date"
 	ruleflow-group "CandidateSeriesIdentification"
 	dialect "mvel"
 	salience 90
 	when
 		$s : SeriesRules($vg : vaccineGroup, seasons != null, seasons.size() > 0)
 		$season : Season(isDefaultSeason() == true, dateIsApplicableToSeason(evalTime)) from $s.seasons
+		SeasonalConfiguration(dateUsesDefaultSeason($vg, evalTime))
 		not (Season(isDefaultSeason() == false, vaccineGroup == $vg, dateIsApplicableToSeason(evalTime)))
 		not ICEFactTypeFinding(iceResultFinding == SupportedFactConcept._CANDIDATE_SERIES_IDENTIFICATION_DEFAULT_RULE_OVERRIDE.conceptCodeValue, associatedSeriesRules == $s)
 		not (TargetSeries(seriesName == $s.seriesName, targetSeason != null, targetSeason == $season))
@@ -477,6 +481,10 @@ end
 
 /**
  * General Design rule... Do not Edit
+ * Annual seasonal vaccine groups generate seasons only through the final supported season. A shot administered after that
+ * season and after its off-season cannot be associated with a season, so it is placed in the final season's TargetSeries
+ * where the "doseInSeasonCheck" rules evaluate it as outside the season: Invalid with reason OUTSIDE_SEASON unless a
+ * knowledge module rule for that check takes precedence.
  */
 rule "CandidateSeriesIdentification: Initialize *Past* Season TargetSeries when Shots Administered with Fully-Specified Season Parameters if Fully-Specified Season Parameters Defined for the Season"
 	ruleflow-group "CandidateSeriesIdentification"
@@ -487,7 +495,9 @@ rule "CandidateSeriesIdentification: Initialize *Past* Season TargetSeries when 
 		SubstanceAdministrationEvent(id == $ctid, $shotDate : ICELogicHelper.extractSingularDateValueFromIVLDate(administrationTimeInterval))
 		$s : SeriesRules($vg : vaccineGroup, seasons.size() > 0)
 		not ICEFactTypeFinding(iceResultFinding == SupportedFactConcept._CANDIDATE_SERIES_IDENTIFICATION_DEFAULT_RULE_OVERRIDE.conceptCodeValue, associatedSeriesRules == $s)
-		$season : Season(isDefaultSeason() == false, isDefinedBySeriesTableRules() == true, $season.dateIsApplicableToSeason($shotDate)) from $s.seasons
+		$configuration : SeasonalConfiguration()
+		$season : Season(isDefaultSeason() == false, isDefinedBySeriesTableRules() == true,
+			$season.dateIsApplicableToSeason($shotDate) || $configuration.dateFollowsFinalSeason($season, $shotDate)) from $s.seasons
 		not (TargetSeries(seriesName == $s.seriesName, targetSeason != null, targetSeason == $season))
 		eval(schedule.vaccineTargetsOneOrMoreOfSpecifiedDiseases(schedule.getVaccineByCdsConceptValue($occ), schedule.getDiseasesTargetedByVaccineGroup($vg)) == true)
 		$evaluatedPerson : EvaluatedPerson($birthDate : demographics.birthTime)
@@ -501,8 +511,10 @@ end
 
 /**
  * General Design rule... Do not Edit
+ * For annual vaccine groups (RSV and influenza) the default season applies only before the first explicitly defined season;
+ * later dates belong to explicit or generated seasons, or to no season after the final supported season.
  */
-rule "CandidateSeriesIdentification: Initialize *Past* Season TargetSeries when Shots Administered with Default Season Parameters if No Fully-Specified Season Parameters Defined for the Season"
+rule "CandidateSeriesIdentification: Initialize *Past* Season TargetSeries when Shots Administered with Default Season Parameters if No Fully-Specified Season Parameters Defined for the Season and the Default Season Applies to the Shot Date"
 	ruleflow-group "CandidateSeriesIdentification"
 	dialect "mvel"
 	salience 70
@@ -510,8 +522,9 @@ rule "CandidateSeriesIdentification: Initialize *Past* Season TargetSeries when 
 		ImmunizationConcept($ctid : conceptTargetId, $occ : openCdsConceptCode)
 		SubstanceAdministrationEvent(id == $ctid, $shotDate : ICELogicHelper.extractSingularDateValueFromIVLDate(administrationTimeInterval))
 		$s : SeriesRules($vg : vaccineGroup, seasons.size() > 0)
-		// not ICEFactTypeFinding(iceResultFinding == SupportedFactConcept._CANDIDATE_SERIES_IDENTIFICATION_DEFAULT_RULE_OVERRIDE.conceptCodeValue, associatedSeriesRules == $s)
+		not ICEFactTypeFinding(iceResultFinding == SupportedFactConcept._CANDIDATE_SERIES_IDENTIFICATION_DEFAULT_RULE_OVERRIDE.conceptCodeValue, associatedSeriesRules == $s)
 		$season : Season(isDefaultSeason() == true) from $s.seasons
+		SeasonalConfiguration(dateUsesDefaultSeason($vg, $shotDate))
 		not Season(isDefaultSeason() == false, vaccineGroup == $vg, dateIsApplicableToSeason($shotDate))
 		// Note: for TargetSeries, do not match on series name when there is a default seasons because we do not want a TargetSeries created for the default season if another TargetSeries
 		// already handles that season
@@ -595,7 +608,7 @@ rule "CandidateDosesIdentification: Initialize TargetDose in *Non-Seasonal* Targ
 	when
 		$i : ImmunizationConcept($ctid : conceptTargetId, $occ : openCdsConceptCode, $occ not in ("VACCINE_CVX_316", "VACCINE_CVX_328"))
 		$sae : SubstanceAdministrationEvent(id == $ctid, $shotDate : ICELogicHelper.extractSingularDateValueFromIVLDate(administrationTimeInterval))
-		$ts : TargetSeries($vg : vaccineGroup, targetSeasonExists() == false, $tsid : targetSeriesIdentifier)
+		$ts : TargetSeries($vg : vaccineGroup, targetSeasonExists() == false)
 		// Condition: the tracking map must either NOT contain a key with this SubstanceAdministrationEvent and this OpenCDS concepts, or if it does contain
 		// this SubstanceAdministrationEvent and this OpenCDS concepts, that the value of this key is the same as concepts code as that of the vaccine group's.
 		// Furthermore, if there exists a vaccine components within this shot administered that has not been initialized in this series for this vaccine group,
@@ -614,6 +627,9 @@ end
 
 /**
  * General Design rule... Do not Edit
+ * Places a shot administered after the final supported season of an annual seasonal vaccine group into that season's
+ * TargetSeries; the "doseInSeasonCheck" rules then evaluate the shot as outside the season. Overriding the seasonal date
+ * restriction admits only that shot, since every other shot matched here falls within the season.
  */
 rule "CandidateDosesIdentification: Initialize TargetDose in *Seasonal* TargetSeries"
 	ruleflow-group "CandidateDosesIdentification"
@@ -623,7 +639,8 @@ rule "CandidateDosesIdentification: Initialize TargetDose in *Seasonal* TargetSe
 	when
 		$i : ImmunizationConcept($ctid : conceptTargetId, $occ : openCdsConceptCode)
 		$sae : SubstanceAdministrationEvent(id == $ctid, $shotDate : ICELogicHelper.extractSingularDateValueFromIVLDate(administrationTimeInterval))
-		$ts : TargetSeries($vg : vaccineGroup, targetSeason != null && targetSeason.dateIsApplicableToSeason($shotDate), $tsid : targetSeriesIdentifier)
+		$configuration : SeasonalConfiguration()
+		$ts : TargetSeries($vg : vaccineGroup, targetSeason != null && (targetSeason.dateIsApplicableToSeason($shotDate) || $configuration.dateFollowsFinalSeason(targetSeason, $shotDate)))
 		// Condition: the tracking map must either NOT contain a key with this SubstanceAdministrationEvent and this OpenCDS concepts, or if it does contain
 		// this SubstanceAdministrationEvent and this OpenCDS concepts, that the value of this key is the same as concepts code as that of the vaccine group's.
 		// Furthermore, if there exists a vaccine components within this shot administered that has not been initialized in this series for this vaccine group,
@@ -632,7 +649,7 @@ rule "CandidateDosesIdentification: Initialize TargetDose in *Seasonal* TargetSe
 		eval(schedule.vaccineTargetsOneOrMoreOfSpecifiedDiseases(schedule.getVaccineByCdsConceptValue($occ), schedule.getDiseasesTargetedByVaccineGroup($vg)) == true)
 	then
 		Vaccine administeredVaccine = schedule.getVaccineByCdsConceptValue($i.getOpenCdsConceptCode());
-		for (TargetDose initializedTargetDose : $tdit.addTargetDoseInitialization(administeredVaccine, $sae, $ts, schedule)) {
+		for (TargetDose initializedTargetDose : $tdit.addTargetDoseInitialization(administeredVaccine, $sae, $ts, schedule, true)) {
 			insert(initializedTargetDose);
 		}
 		update($ts);
@@ -655,7 +672,7 @@ rule "CandidateDosesIdentification: Initialize Outlier TargetDose into Existing 
 	when
 		$i : ImmunizationConcept($ctid : conceptTargetId, $occ : openCdsConceptCode)
 		$sae : SubstanceAdministrationEvent(id == $ctid, $shotDate : ICELogicHelper.extractSingularDateValueFromIVLDate(administrationTimeInterval))
-		$ts : TargetSeries($vg : vaccineGroup, targetSeason != null && targetSeason.dateIsApplicableToSeason($shotDate) == false, $tsid : targetSeriesIdentifier)
+		$ts : TargetSeries($vg : vaccineGroup, targetSeason != null && targetSeason.dateIsApplicableToSeason($shotDate) == false)
 		// Condition: there is no default season for this vaccine group
 		not Season(vaccineGroup == $vg, isDefaultSeason() == true)
 		// Condition: If there is only one season and above TS does not match it, then we can conclude that there is no seasonal TS that will match
@@ -696,6 +713,25 @@ end
  * Record Disease Immunity
  */
  
+// A legacy disease/source pair and a direct IVCI code expose the same combined focus concept,
+// <DISEASE_CONCEPT_x>.<source>. The shared DSL immunity phrase matches only that combined concept,
+// so this rule is what makes legacy pairs visible to it.
+rule "Normalize legacy disease immunity evidence"
+    ruleflow-group "DiseaseImmunityRecord"
+    when
+        $focus : ObservationFocusConcept($targetId : conceptTargetId,
+            $disease : openCdsConceptCode matches "DISEASE_CONCEPT_[A-Z0-9_]+")
+        ObservationCodedValueConcept(conceptTargetId == $targetId,
+            $reason : openCdsConceptCode in ("PROOF_OF_IMMUNITY", "DISEASE_DOCUMENTED"))
+        not ObservationFocusConcept(conceptTargetId == $targetId, openCdsConceptCode == ($disease + "." + $reason))
+    then
+        ObservationFocusConcept evidence = new ObservationFocusConcept();
+        evidence.setConceptTargetId($targetId);
+        evidence.setOpenCdsConceptCode($disease + "." + $reason);
+        evidence.setDeterminationMethodCode($focus.getDeterminationMethodCode());
+        insert(evidence);
+end
+
 /**
  * If the patient has immunity to a disease and it is on or after the immunity date, mark the patient as immune to the disease in
  * the series
@@ -918,9 +954,8 @@ rule "HistoryEvaluation: If Dose Override Specified, set Dose Evaluation Status 
 				setAdministeredShotNumberInSeries($tdsEvaluated.size()+1),
 				setStatus(evaluationStatus),
 				addValidReason(BaseDataEvaluationReason._DOSE_OVERRIDE_VALID.getCdsListItemName())
-			};
-		}
-		else {
+			}
+		} else {
 			modify($td) {
 				setDoseStatusOverridden(true),
 				setIsPrimarySeriesShot(! $ts.isSeriesComplete()),
@@ -928,7 +963,7 @@ rule "HistoryEvaluation: If Dose Override Specified, set Dose Evaluation Status 
 				setAdministeredShotNumberInSeries($tdsEvaluated.size()+1),
 				setStatus(evaluationStatus),
 				addInvalidReason(BaseDataEvaluationReason._DOSE_OVERRIDE_INVALID.getCdsListItemName())
-			};
+			}
 		}
 		modify($ts) {
 			setHistoryEvaluationInitiated(true)
@@ -975,7 +1010,9 @@ rule "HistoryEvaluation: Check if Shot should be marked Accepted and Series Comp
 	when
 		$targetDose : TargetDose(status == DoseStatus.EVALUATION_IN_PROCESS, $diseasesTargetedByThisDose : vaccineComponent.allDiseasesTargetedForImmunity, $doseAdministrationDate : administrationDate)
 		$targetSeries : TargetSeries(this == $targetDose.associatedTargetSeries)
-		$diseaseImmunityList : List(size == $diseasesTargetedByThisDose.size()) from
+		Set(size == $diseasesTargetedByThisDose.size()) from
+			accumulate(DiseaseImmunity($disease : disease, dateOfImmunity <= $doseAdministrationDate, disease memberOf $diseasesTargetedByThisDose), collectSet($disease))
+		$diseaseImmunityList : List() from
 			accumulate($di : DiseaseImmunity($d : getDisease(), getDateOfImmunity() <= $doseAdministrationDate, $r : getImmunityReason(), disease memberOf $diseasesTargetedByThisDose), collectList($di))
 	then
 		Iterator dilIter = $diseaseImmunityList.iterator();
@@ -1018,10 +1055,10 @@ rule "Duplicate Shot/Same Day: If this is a duplicate shot/same day, mark the do
 	when
 		eval(
 			$tdprev.isShotIgnored() == false &&
-			($doseNumber > $targetSeries.getSeriesRules().getNumberOfDosesInSeries() && $targetSeries.getSeriesRules().isRecurringDosesOccurAfterSeriesComplete() == false) ||
+			(($doseNumber > $targetSeries.getSeriesRules().getNumberOfDosesInSeries() && $targetSeries.getSeriesRules().isRecurringDosesOccurAfterSeriesComplete() == false) ||
 			($tdprev.getAssociatedTargetSeries().obtainDoseRuleForSeriesByDoseNumber($tdprevDoseNumber) != null &&
 			$tdprev.getAssociatedTargetSeries().obtainDoseRuleForSeriesByDoseNumber($tdprevDoseNumber).getAbsoluteMinimumInterval() != null &&
-			! $tdprev.getAssociatedTargetSeries().obtainDoseRuleForSeriesByDoseNumber($tdprevDoseNumber).getAbsoluteMinimumInterval().isEqualTo(new TimePeriod(0, DurationType.DAYS))))
+			! $tdprev.getAssociatedTargetSeries().obtainDoseRuleForSeriesByDoseNumber($tdprevDoseNumber).getAbsoluteMinimumInterval().isEqualTo(new TimePeriod(0, DurationType.DAYS)))))
 	then
 		modify ($td) {
 			setDoseNumberInSeries($tdprevDoseNumber),
@@ -1198,7 +1235,7 @@ rule "HistoryEvaluation.markExtraneousDosesAcceptedIfCompleteForAllDiseaseTarget
 	salience 100
 	activation-group "extraDoseCheck"
 	when
-		$td : TargetDose(status == DoseStatus.EVALUATION_IN_PROCESS, $doseNumber : doseNumberInSeries)
+		$td : TargetDose(status == DoseStatus.EVALUATION_IN_PROCESS)
 		$ts : TargetSeries(this == $td.associatedTargetSeries, isSeriesComplete() == true || seriesRules.numberOfDosesInSeries < determineDoseNumberInSeriesForDiseasesTargetedByThisDose($td))
 	then
 		$td.addAcceptedReason(BaseDataEvaluationReason._EXTRA_DOSE_EVALUATION_REASON.getCdsListItemName());
@@ -1426,6 +1463,33 @@ rule "HistoryEvaluation.evaluateVaccineGroupMinimumInterval"
 end
 
 /**
+ * Evaluate each explicitly configured interval between non-sequential doses.
+ * Series table rule... Do not Edit
+ */
+rule "HistoryEvaluation.evaluateVaccineGroupNonSequentialMinimumInterval"
+	ruleflow-group "HistoryEvaluation^customEvaluationRule"
+	dialect "mvel"
+	// Setting salience to -1 makes the generic non-sequential interval check run after vaccine-specific custom rules and overrides have finalized the relevant dose state.
+	salience -1
+	when
+		$td : TargetDose(status == DoseStatus.EVALUATION_IN_PROCESS, $doseNumber : doseNumberInSeries, $tddate : administrationDate, $tdAssociatedTargetSeries : associatedTargetSeries)
+		$tdprev : TargetDose(associatedTargetSeries == $tdAssociatedTargetSeries, isValid == true, isShotIgnored() == false, doseNumberInSeries < $doseNumber - 1, administrationDate < $tddate)
+		$ts : TargetSeries(this == $tdAssociatedTargetSeries)
+		not ICEIntervalFactTypeFinding(intervalFactType == IntervalFactType.EVALUATION, iceResultFinding == SupportedFactConcept._DOSE_INTERVAL_OVERRIDE.conceptCodeValue, associatedCurrentTargetDose != null && associatedCurrentTargetDose == $td,
+			associatedPreviousTargetDose != null && associatedPreviousTargetDose == $tdprev)
+		not ICEFactTypeFinding(iceResultFinding == SupportedFactConcept._BELOW_MINIMUM_INTERVAL.conceptCodeValue, associatedTargetDose == $td)
+        eval($ts.hasNonSequentialInterval($tdprev, $td))
+	then
+		$ts.evaluateVaccineGroupMinimumIntervalAndRecordReason($td, $tdprev);
+		if ($td.containsInvalidReason(BaseDataEvaluationReason._BELOW_MINIMUM_INTERVAL_EVALUATION_REASON.getCdsListItemName())) {
+			ICEFactTypeFinding hef = new ICEFactTypeFinding(SupportedFactConcept._BELOW_MINIMUM_INTERVAL.getConceptCodeValue(), $td);
+			insert(hef)
+		}
+        $td.addDoseRuleProcessed(drools.getRule().getName());
+		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), $td.toString() + " in TargetSeries " + $ts.seriesName);
+end
+
+/**
  * Series table rule... Do not Edit
  */
 rule "HistoryEvaluation: Evaluate minimum interval between first shot in seasonal series and most recent shot from a prior season"
@@ -1481,8 +1545,8 @@ rule "HistoryEvaluation: If all shots have been evaluated, take immunity dates i
 	when
 		$ts : TargetSeries(isSeriesComplete() == false)
 		not TargetDose(hasBeenEvaluated == false) from $ts.targetDoses
-		$diseaseImmunitiesRecordedForTargetSeries : List(size > 0) from accumulate(DiseaseImmunity($diseaseacc : disease memberOf $ts.diseasesSupportedByThisSeries), collectList($diseaseacc))
-		TargetSeries(this == $ts, $numberOfDosesInSeries : seriesRules.numberOfDosesInSeries, $diseasesOfInterest : allEvaluationValidityCountsByDisease.keySet())
+		$diseaseImmunitiesRecordedForTargetSeries : List(size > 0) from accumulate(DiseaseImmunity(dateOfImmunity <= evalTime, $diseaseacc : disease memberOf $ts.diseasesSupportedByThisSeries), collectList($diseaseacc))
+		TargetSeries(this == $ts, $diseasesOfInterest : allEvaluationValidityCountsByDisease.keySet())
 		eval($diseasesOfInterest.removeAll($diseaseImmunitiesRecordedForTargetSeries) == true && $ts.determineEffectiveNumberOfDosesInSeriesForSpecifiedDiseasesOnly($diseasesOfInterest) == $ts.seriesRules.numberOfDosesInSeries)
 	then
 		modify($ts) {
@@ -1547,7 +1611,7 @@ rule "SeriesSelection: Initialize Next Non-Seasonal TargetSeriesSelection"
 	when
 		$tss : TargetSeriesSelection(seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_NOT_STARTED, seriesSelectionSeason == null)
 
-		not TargetSeriesSelection(seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_NOT_STARTED, seriesSelectionVaccineGroup != $tss.seriesSelectionVaccineGroup, seriesSelectionPriority > $tss.seriesSelectionPriority, seriesGroup < $tss.seriesGroup)
+		not TargetSeriesSelection(seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_NOT_STARTED, seriesSelectionVaccineGroup != $tss.seriesSelectionVaccineGroup, seriesSelectionPriority > $tss.seriesSelectionPriority)
 	then
 		modify ($tss) {
 			setSeriesSelectionStatus(SeriesSelectionStatus.SERIES_SELECTION_IN_PREPROCESS)
@@ -1564,7 +1628,7 @@ rule "SeriesSelection: Initialize Next Seasonal TargetSeriesSelection"
 	when
 		$tss : TargetSeriesSelection(seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_NOT_STARTED, seriesSelectionSeason != null)
 
-		not TargetSeriesSelection(seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_NOT_STARTED, seriesSelectionVaccineGroup != $tss.seriesSelectionVaccineGroup, seriesSelectionPriority > $tss.seriesSelectionPriority, seriesGroup < $tss.seriesGroup)
+		not TargetSeriesSelection(seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_NOT_STARTED, seriesSelectionVaccineGroup != $tss.seriesSelectionVaccineGroup, seriesSelectionPriority > $tss.seriesSelectionPriority)
 		not TargetSeriesSelection(seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_NOT_STARTED, seriesSelectionVaccineGroup == $tss.seriesSelectionVaccineGroup,
 			seriesSelectionSeason != null && seriesSelectionSeason.fullySpecifiedSeasonStartDate.isBefore($tss.seriesSelectionSeason.fullySpecifiedSeasonStartDate))
 	then
@@ -1729,7 +1793,7 @@ rule "SeriesSelection: Select already _completed_ series with earliest completio
 	activation-group "SeriesSelectionFewestDoses"
 	when
 		$tss : TargetSeriesSelection(seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_PROCESS || seriesSelectionStatus == SeriesSelectionStatus.SERIES_SELECTION_IN_POSTPROCESS)
-		$ts1 : TargetSeries(seriesRules.vaccineGroup == $tss.seriesSelectionVaccineGroup, $id1 : targetSeriesIdentifier, selectedSeries == true, targetSeason == $tss.seriesSelectionSeason, $seriesComplete1 : isSeriesComplete(),
+		$ts1 : TargetSeries(seriesRules.vaccineGroup == $tss.seriesSelectionVaccineGroup, selectedSeries == true, targetSeason == $tss.seriesSelectionSeason, $seriesComplete1 : isSeriesComplete(),
 			$seriesGroup1 : seriesRules.SeriesGroup, $lastNecessaryShotAdministered1 : getValidShotByDoseNumber(seriesRules.numberOfDosesInSeries))
 		$ts2 : TargetSeries(seriesRules.vaccineGroup == $tss.seriesSelectionVaccineGroup, targetSeriesIdentifier != $ts1.targetSeriesIdentifier, selectedSeries == false, targetSeason == $tss.seriesSelectionSeason, $seriesComplete2 : isSeriesComplete(),
 			$seriesGroup2 : seriesRules.seriesGroup, $lastAdministeredShot2InSeries: lastShotAdministeredInSeries, $lastNecessaryShotAdministered2 : getValidShotByDoseNumber(seriesRules.numberOfDosesInSeries))
@@ -2326,7 +2390,7 @@ rule "RecommendationForecast.recommendedAtVaccineGroupLevelIfNotRecommendedForec
 	dialect "mvel"
 	ruleflow-group "RecommendationForecast^supplementalSeriesRule"
 	when
-		$ts : TargetSeries(recommendationStatus == RecommendationStatus.NOT_RECOMMENDED, finalRecommendations != null, $tsFinalRecommendations : finalRecommendations)
+		$ts : TargetSeries(recommendationStatus == RecommendationStatus.NOT_RECOMMENDED, finalRecommendations != null)
 	then
 		$ts.setRecommendationVaccine(null);
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "TargetSeries " + $ts.seriesName);
@@ -2653,10 +2717,9 @@ end
 
 /**
  * Series Table SEASONS rule... Do not Edit
- * For seasonal series, patients should receive a shot on the first date of the next season if evaluation time is *after* the season
- * ended in current series
+ * For seasonal series, the earliest date is the start date of the next season if evaluation time is *after* the season ended in current
+ * series. It is not held back to any recommendation start configured for the next season.
  * Overrides interval check.
- * AI: Look up the start date of the next season, if defined. Otherwise, set to the date of the default season.
  */
 rule "RecommendationForecast: Recommend Next Season Earliest Start Date if during the Off-Season of Current Seasonal Series"
 	ruleflow-group "RecommendationForecast"
@@ -2665,9 +2728,11 @@ rule "RecommendationForecast: Recommend Next Season Earliest Start Date if durin
 	activation-group "earliestIntervalCheck"
 	when
 		$ts : TargetSeries(recommendationStatus == recommendationStatus.FORECASTING_IN_PROGRESS, targetSeason != null, seriesRules.isRecurringDosesOccurAfterSeriesComplete() == false, targetSeason.dateIsApplicableToOffSeason(evalTime))
+		$tseasons : TargetSeasons()
+		$nextSeasonStart : LocalDate() from $tseasons.getNextSeasonStartDate($ts.getTargetSeason())
 	then
 		Recommendation recommendation = new Recommendation($ts);
-		recommendation.setEarliestDate($ts.getTargetSeason().getFullySpecifiedSeasonOffSeasonEndDate().plusDays(1));
+		recommendation.setEarliestDate($nextSeasonStart);
 		$ts.addInterimRecommendationForConsideration(recommendation, evalTime);
 		$ts.addSeriesRuleProcessed(drools.getRule().getName());
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "TargetSeries " + $ts);
@@ -2675,9 +2740,8 @@ end
 
 /**
  * Series Table SEASONS rule... Do not Edit
- * For seasonal series, patients should receive a shot on the first date of the next season if evaluation time is *after* the season ended in current series
+ * For seasonal series, patients should receive a shot on the earliest recommendation date of the next season if evaluation time is *after* the season ended in current series
  * Overrides interval check.
- * AI: Look up the start date of the next season, if defined. Otherwise, set to the date of the default season.
  */
 rule "RecommendationForecast: Recommend Next Season Recommended Start Date if during the Off-Season of Current Seasonal Series"
 	ruleflow-group "RecommendationForecast"
@@ -2686,9 +2750,11 @@ rule "RecommendationForecast: Recommend Next Season Recommended Start Date if du
 	activation-group "recommendationIntervalCheck"
 	when
 		$ts : TargetSeries(recommendationStatus == recommendationStatus.FORECASTING_IN_PROGRESS, targetSeason != null, seriesRules.isRecurringDosesOccurAfterSeriesComplete() == false, targetSeason.dateIsApplicableToOffSeason(evalTime))
+		$tseasons : TargetSeasons()
+		$nextSeasonStart : LocalDate() from $tseasons.getNextSeasonRecommendationStartDate($ts.getTargetSeason())
 	then
 		Recommendation recommendation = new Recommendation($ts);
-		recommendation.setRecommendationDate($ts.getTargetSeason().getFullySpecifiedSeasonOffSeasonEndDate().plusDays(1));
+		recommendation.setRecommendationDate($nextSeasonStart);
 		$ts.addInterimRecommendationForConsideration(recommendation, evalTime);
 		$ts.addSeriesRuleProcessed(drools.getRule().getName());
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "TargetSeries " + $ts);
@@ -2696,9 +2762,8 @@ end
 
 /**
  * Series Table rule... Do not Edit
- * For seasonal series, if the series is complete, recommend that the patient receive a shot on the season start date of the next
+ * For seasonal series, if the series is complete, recommend that the patient receive a shot on the earliest recommendation date of the next
  * season
- * AI: Look up the start date of the next season, if defined. Otherwise, set to the date of the default season.
  */
 rule "RecommendationForecast: Recommend Next Season Start Date if Current Seasonal Series is Complete"
 	ruleflow-group "RecommendationForecast"
@@ -2706,9 +2771,11 @@ rule "RecommendationForecast: Recommend Next Season Start Date if Current Season
 	salience 100
 	when
 		$ts : TargetSeries(recommendationStatus == recommendationStatus.FORECASTING_IN_PROGRESS, targetSeason != null, targetSeason.fullySpecifiedSeasonOffSeasonEndDate != null, seriesRules.isRecurringDosesOccurAfterSeriesComplete() == false, isSeriesComplete() == true)
+		$tseasons : TargetSeasons()
+		$nextSeasonStart : LocalDate() from $tseasons.getNextSeasonRecommendationStartDate($ts.getTargetSeason())
 	then
 		Recommendation recommendation = new Recommendation($ts);
-		recommendation.setRecommendationDate($ts.getTargetSeason().getFullySpecifiedSeasonOffSeasonEndDate().plusDays(1));
+		recommendation.setRecommendationDate($nextSeasonStart);
 		$ts.addInterimRecommendationForConsideration(recommendation, evalTime);
 		$ts.addSeriesRuleProcessed(drools.getRule().getName());
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "TargetSeries " + $ts);
@@ -2716,21 +2783,23 @@ end
 
 /**
  * Series Table rule... Do not Edit
- * For seasonal series, if the final recommendations date falls between the off-season start and end dates, modify the recommendations
- * date to the beginning of the next season
- * AI: Look up the start date of the next season, if defined. Otherwise, set to the date of the default season.
+ * For seasonal series, if the final recommendations date falls after the season end date but before the next season's recommendation
+ * start (the off-season, or the start of the next season preceding its recommendation start date), modify the recommendations date to the
+ * next season's recommendation start
  */
-rule "RecommendationForecast/Post Recommendation Check: Recommend Next Season Start Date if Final Recommendation Date during Off-Season"
+rule "RecommendationForecast/Post Recommendation Check: Recommend Next Season Recommendation Start Date if Final Recommendation Date after End Date and before that Date"
 	dialect "mvel"
 	ruleflow-group "RecommendationForecast^postRecommendationCheck"
 	when
-		$ts : TargetSeries(isPostForecastCheckCompleted() == false, recommendationStatus == RecommendationStatus.RECOMMENDED || recommendationStatus == RecommendationStatus.RECOMMENDED_IN_FUTURE || recommendationStatus == RecommendationStatus.CONDITIONALLY_RECOMMENDED, finalRecommendationDate != null, $pcvRecommendationDate : finalRecommendationDate,
+		$ts : TargetSeries(isPostForecastCheckCompleted() == false, recommendationStatus == RecommendationStatus.RECOMMENDED || recommendationStatus == RecommendationStatus.RECOMMENDED_IN_FUTURE || recommendationStatus == RecommendationStatus.CONDITIONALLY_RECOMMENDED, finalRecommendationDate != null,
 			targetSeason != null, finalRecommendationDate != null, targetSeason.fullySpecifiedSeasonOffSeasonStartDate != null, targetSeason.fullySpecifiedSeasonOffSeasonEndDate != null, seriesRules.isRecurringDosesOccurAfterSeriesComplete() == false)
+		$tseasons : TargetSeasons()
+		$nextSeasonStart : LocalDate() from $tseasons.getNextSeasonRecommendationStartDate($ts.getTargetSeason())
 		eval($ts.getFinalRecommendationDate().compareTo($ts.getTargetSeason().getFullySpecifiedSeasonEndDate()) > 0 &&
-			$ts.getFinalRecommendationDate().compareTo($ts.getTargetSeason().getFullySpecifiedSeasonOffSeasonEndDate()) <= 0)
+			$ts.getFinalRecommendationDate().compareTo($nextSeasonStart) < 0)
 	then
 		Recommendation recommendation = new Recommendation($ts);
-		recommendation.setRecommendationDate($ts.getTargetSeason().getFullySpecifiedSeasonOffSeasonEndDate().plusDays(1));
+		recommendation.setRecommendationDate($nextSeasonStart);
 		$ts.addInterimRecommendationForConsideration(recommendation, evalTime);
 		$ts.addSeriesRuleProcessed(drools.getRule().getName());
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "TargetSeries " + $ts);
@@ -2738,18 +2807,45 @@ end
 
 /**
  * Series Table rule... Do not Edit
- * For seasonal series, if the final recommendations date falls after the season end-date and there is no off-season, mark the series
- * NOT_RECOMMENDED and COMPLETE, as there will not be a next season (this is the one-and-only season as indicated by the fact that
- * there is no off-season)
+ * For seasonal series, if the final earliest date falls after the season end date but before the next season's start (the off-season),
+ * modify the earliest date to the next season's start. The earliest date never moves to the next season's recommendation start; only
+ * the recommendations date does. The earliest date is checked separately from the recommendations date because it can fall in the
+ * off-season when the recommendations date does not.
  */
-rule "RecommendationForecast/Post Recommendation Check: Recommend Not Recommended and Complete if Final Recommendation Date after End Date and there is no Off-Season"
+rule "RecommendationForecast/Post Recommendation Check: Recommend Next Season Start Date as Earliest Date if Final Earliest Date in the Off-Season"
+	dialect "mvel"
+	ruleflow-group "RecommendationForecast^postRecommendationCheck"
+	when
+		$ts : TargetSeries(isPostForecastCheckCompleted() == false, recommendationStatus == RecommendationStatus.RECOMMENDED || recommendationStatus == RecommendationStatus.RECOMMENDED_IN_FUTURE || recommendationStatus == RecommendationStatus.CONDITIONALLY_RECOMMENDED, finalEarliestDate != null,
+			targetSeason != null, targetSeason.fullySpecifiedSeasonOffSeasonStartDate != null, targetSeason.fullySpecifiedSeasonOffSeasonEndDate != null, seriesRules.isRecurringDosesOccurAfterSeriesComplete() == false)
+		$tseasons : TargetSeasons()
+		$nextSeasonStart : LocalDate() from $tseasons.getNextSeasonStartDate($ts.getTargetSeason())
+		eval($ts.getFinalEarliestDate().compareTo($ts.getTargetSeason().getFullySpecifiedSeasonEndDate()) > 0 &&
+			$ts.getFinalEarliestDate().compareTo($nextSeasonStart) < 0)
+	then
+		Recommendation recommendation = new Recommendation($ts);
+		recommendation.setEarliestDate($nextSeasonStart);
+		$ts.addInterimRecommendationForConsideration(recommendation, evalTime);
+		$ts.addSeriesRuleProcessed(drools.getRule().getName());
+		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "TargetSeries " + $ts);
+end
+
+/**
+ * Series Table rule... Do not Edit
+ * For seasonal series, if the final recommendations date falls after the season end-date and there is no next season, mark the series
+ * NOT_RECOMMENDED and COMPLETE. There is no next season when this is the one-and-only season, as indicated by the fact that there is no
+ * off-season, or when it is the final season ICE generates for an annual seasonal vaccine group (RSV and influenza).
+ */
+rule "RecommendationForecast/Post Recommendation Check: Recommend Not Recommended and Complete if Final Recommendation Date after End Date and there is no Next Season"
 	dialect "mvel"
 	ruleflow-group "RecommendationForecast^postRecommendationCheck"
 	activation-group "postSeasonalSeriesNotRecommendedHandling"
 	when
-		$ts : TargetSeries(isPostForecastCheckCompleted() == false, recommendationStatus == RecommendationStatus.RECOMMENDED || recommendationStatus == RecommendationStatus.RECOMMENDED_IN_FUTURE || recommendationStatus == RecommendationStatus.CONDITIONALLY_RECOMMENDED, finalRecommendationDate != null, $pcvRecommendationDate : finalRecommendationDate,
-			targetSeason != null, finalRecommendationDate != null, targetSeason.fullySpecifiedSeasonOffSeasonEndDate == null)
-		eval($ts.getFinalRecommendationDate().compareTo($ts.getTargetSeason().getFullySpecifiedSeasonEndDate()) > 0)
+		$ts : TargetSeries(isPostForecastCheckCompleted() == false, recommendationStatus == RecommendationStatus.RECOMMENDED || recommendationStatus == RecommendationStatus.RECOMMENDED_IN_FUTURE || recommendationStatus == RecommendationStatus.CONDITIONALLY_RECOMMENDED, finalRecommendationDate != null,
+			targetSeason != null, finalRecommendationDate != null)
+		$tseasons : TargetSeasons()
+		eval($ts.getFinalRecommendationDate().compareTo($ts.getTargetSeason().getFullySpecifiedSeasonEndDate()) > 0 &&
+			$tseasons.getNextSeasonRecommendationStartDate($ts.getTargetSeason()) == null)
 	then
 		Recommendation $recommendation = new Recommendation($ts);
 		$recommendation.setRecommendationStatus(RecommendationStatus.NOT_RECOMMENDED);
@@ -2830,7 +2926,7 @@ rule "ProcessResults: Return Evaluations"
 		not ICEFactTypeFinding(iceResultFinding == $sae.id, targetDose == $td)
 		$evalTime: EvalTime()
 	then
-  PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact));
+  PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact), supplementalTextMode);
 		p.outputNestedImmEvaluationResult($evalTime, focalPersonId, iceVersion, $sae, $vaccineGroup, $td, true);
 		$sae.setToBeReturned(true);
 		ICEFactTypeFinding saeEvaluation = new ICEFactTypeFinding($sae.id, $td);
@@ -2870,7 +2966,7 @@ rule "ProcessResults(COVID-19 GTE65): Return the dose number within the current 
 		$numberOfPreviousDosesInThisSeason: Integer() from accumulate($acctd: TargetDose(associatedTargetSeries == $ts, isValid == true, administrationDate >= $seasonStartDate, administrationDate <= $td.administrationDate,
 			administeredShotNumberInSeries < $td.administeredShotNumberInSeries), count($acctd))
 	then
-		PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact));
+		PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact), supplementalTextMode);
 		p.outputNestedImmEvaluationResult($evalTime, focalPersonId, iceVersion, $sae, $vaccineGroup, $td, true, $numberOfPreviousDosesInThisSeason.intValue()+1);
 		$sae.setToBeReturned(true);
 		ICEFactTypeFinding saeEvaluation = new ICEFactTypeFinding($sae.id, $td);
@@ -2892,7 +2988,7 @@ rule "ProcessResults(COVID-19): Return COVID-19 Season Evaluations - CB1 - COVID
 		not TargetSeries(vaccineGroup == "VACCINE_GROUP_CONCEPT.COVID_19", seasonStartDate < $seasonStartDate, isSeriesComplete() == true)
 		$numberOfPreviousDosesAcrossAllSeasons: Integer() from accumulate($acctd: TargetDose(associatedVaccineGroup == "VACCINE_GROUP_CONCEPT.COVID_19", administrationDate < $td.administrationDate, isValid == true), count($acctd))
 	then
-		PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact));
+		PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact), supplementalTextMode);
 		int doseNumberToDisplay = $numberOfPreviousDosesAcrossAllSeasons.intValue() == 0 ? 1 : $numberOfPreviousDosesAcrossAllSeasons.intValue()+1;
 		p.outputNestedImmEvaluationResult($evalTime, focalPersonId, iceVersion, $sae, $vaccineGroup, $td, true, doseNumberToDisplay);
 		$sae.setToBeReturned(true);
@@ -2916,7 +3012,7 @@ rule "ProcessResults(COVID-19): Return COVID-19 Season Evaluations - CB1 - COVID
         	$numberOfPreviousDosesInThisSeason: Integer() from accumulate($acctd: TargetDose(associatedVaccineGroup == "VACCINE_GROUP_CONCEPT.COVID_19", associatedTargetSeries == $ts, isValid == true, administrationDate >= $seasonStartDate, administrationDate <= $td.administrationDate,
 		    administeredShotNumberInSeries < $td.administeredShotNumberInSeries), count($acctd))
 	then
-		PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact));
+		PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact), supplementalTextMode);
 		p.outputNestedImmEvaluationResult($evalTime, focalPersonId, iceVersion, $sae, $vaccineGroup, $td, true, $numberOfPreviousDosesInThisSeason.intValue()+1);
 		$sae.setToBeReturned(true);
 		ICEFactTypeFinding saeEvaluation = new ICEFactTypeFinding($sae.id, $td);
@@ -2941,7 +3037,7 @@ rule "ProcessResults(COVID-19): Return Sept 2023 Season Evaluations - CB2 - do _
 		$numberOfPreviousDosesAcrossAllSeasons: Integer() from accumulate($acctd: TargetDose(associatedVaccineGroup == "VACCINE_GROUP_CONCEPT.COVID_19", administrationDate < $td.administrationDate, isValid == true), count($acctd))
 		$evalTime: EvalTime()
 	then
-		PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact));
+		PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact), supplementalTextMode);
 		p.outputNestedImmEvaluationResult($evalTime, focalPersonId, iceVersion, $sae, $vaccineGroup, $td, true, $numberOfPreviousDosesAcrossAllSeasons.intValue()+1);
 		$sae.setToBeReturned(true);
 		ICEFactTypeFinding saeEvaluation = new ICEFactTypeFinding($sae.id, $td);
@@ -2963,7 +3059,7 @@ rule "ProcessResults: Mark Unprocessed Shots as Vaccine Not Supported"
 		not TargetDose(doseId == $sae.id)
 		$evalTime: EvalTime()
 	then
-  PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact));
+  PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact), supplementalTextMode);
 		p.outputNestedImmEvaluationNotSupported($evalTime, focalPersonId, iceVersion, $sae, "VACCINE_GROUP_CONCEPT.OTHER");
 		$sae.setToBeReturned(true);
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "Results processing: " + $sae);
@@ -2981,7 +3077,7 @@ rule "ProcessResults: Return Recommendations for Vaccines Not Supported"
 		not ObservationResult(observationValue != null && observationValue.concept != null &&
 			observationValue.concept == PayloadHelper.getLocalCodeForRecommendationStatus(RecommendationStatus.RECOMMENDATION_NOT_AVAILABLE, schedule))
 	then
-  PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact));
+  PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact), supplementalTextMode);
 		p.outputOtherImmRecommendationSubstanceAdministrationProposal(focalPersonId, iceVersion);
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "Results processing");
 end
@@ -3063,7 +3159,7 @@ rule "ProcessResults: Return Recommendation for Non-Seasonal Series"
 		not TargetSeries(vaccineGroup == $ts.vaccineGroup, seriesRules.seriesGroup > $ts.seriesRules.seriesGroup)
 		$evalTime: EvalTime()
 	then
-  PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact));
+  PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact), supplementalTextMode);
 		SubstanceAdministrationProposal sap = p.outputRootImmRecommendationSubstanceAdministrationProposal(focalPersonId, iceVersion, $ts, outputEarliestOverdueDates);
 		insert(sap);
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "Results processing");
@@ -3082,7 +3178,7 @@ rule "ProcessResults: Return Recommendations For Seasonal Series"
 		not TargetSeries(vaccineGroup == $vg, seriesRules.seriesGroup > $ts.seriesRules.seriesGroup)
 		not TargetSeries(vaccineGroup == $vg, targetSeason != null,	targetSeason.fullySpecifiedSeasonStartDate.isAfter($tseasonStartDate))
 	then
-  PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact));
+  PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact), supplementalTextMode);
 		p.outputRootImmRecommendationSubstanceAdministrationProposal(focalPersonId, iceVersion, $ts, outputEarliestOverdueDates);
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "Results processing");
 end
@@ -3174,6 +3270,7 @@ rule "Series Display: Invoke Series Display Custom Rules"
 		not SeriesDisplaySelection(targetSeries.vaccineGroup == $ts.vaccineGroup, seriesDisplaySelectionType == SeriesDisplaySelectionType.SERIES_DISPLAY_UNAMBIGUOUS)
 	then
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "Invoking custom series display logic for vaccine group: " + $ts.vaccineGroup);
+		// Extension hook for separately supplied series-display rules; the bundled module has no members.
 		drools.setFocus("ProcessResults^customSeriesDisplayLogic");
 end
 
@@ -3207,7 +3304,7 @@ rule "Series Display: Set Number of Doses Remaining to Recommendation for a Seri
 	when
 		$ss : SeriesDisplaySelection(seriesDisplaySelectionType != SeriesDisplaySelectionType.SERIES_DISPLAY_NONE, isSeriesDisplaySelectionDeterminationComplete() == false, $numberOfDosesInSeries : targetSeries.seriesRules.numberOfDosesInSeries, $numberOfDosesAdministered : targetSeries.determineEffectiveNumberOfDosesInSeries())
 		not ICEFactTypeFinding(iceResultFinding == SupportedFactConcept._OUTPUT_NUMBER_OF_DOSES_REMAINING.getConceptCodeValue(), associatedTargetSeries == $ss.targetSeries)
-		$tssamevg : TargetSeries(vaccineGroup == $ss.vaccineGroup, isSeriesComplete() == false, recommendationStatus == RecommendationStatus.RECOMMENDED || recommendationStatus == RecommendationStatus.RECOMMENDED_IN_FUTURE)
+		$tssamevg : TargetSeries(this == $ss.targetSeries, isSeriesComplete() == false, recommendationStatus == RecommendationStatus.RECOMMENDED || recommendationStatus == RecommendationStatus.RECOMMENDED_IN_FUTURE)
 	then
 		int lNumberRemaining = $numberOfDosesInSeries - $numberOfDosesAdministered;
 		String lStrNumberRemaining = String.valueOf(lNumberRemaining);
@@ -3230,7 +3327,7 @@ rule "Series Display: Set Number of Doses Remaining to Zero Doses for a Series t
 	salience 5
 	when
 		$ss : SeriesDisplaySelection(seriesDisplaySelectionType != SeriesDisplaySelectionType.SERIES_DISPLAY_NONE, isSeriesDisplaySelectionDeterminationComplete() == false)
-		$tssamevg : TargetSeries(vaccineGroup == $ss.vaccineGroup, isSeriesComplete() == true, getSeriesRules().isRecurringDosesOccurAfterSeriesComplete() == false, recommendationStatus == RecommendationStatus.RECOMMENDED || recommendationStatus == RecommendationStatus.RECOMMENDED_IN_FUTURE)
+		$tssamevg : TargetSeries(this == $ss.targetSeries, isSeriesComplete() == true, getSeriesRules().isRecurringDosesOccurAfterSeriesComplete() == false, recommendationStatus == RecommendationStatus.RECOMMENDED || recommendationStatus == RecommendationStatus.RECOMMENDED_IN_FUTURE)
 	then
 		String lStrNumberRemaining = "0 doses remaining in series; one or more additional doses may still be recommended";
 		modify($ss) {
@@ -3251,7 +3348,7 @@ rule "Series Display: Set Number of Doses Remaining to Zero Doses for a Series t
 	salience 5
 	when
 		$ss : SeriesDisplaySelection(seriesDisplaySelectionType != SeriesDisplaySelectionType.SERIES_DISPLAY_NONE, isSeriesDisplaySelectionDeterminationComplete() == false)
-		$tssamevg : TargetSeries(vaccineGroup == $ss.vaccineGroup, isSeriesComplete() == true, getSeriesRules().isRecurringDosesOccurAfterSeriesComplete() == false, recommendationStatus != RecommendationStatus.RECOMMENDED && recommendationStatus != RecommendationStatus.RECOMMENDED_IN_FUTURE)
+		$tssamevg : TargetSeries(this == $ss.targetSeries, isSeriesComplete() == true, getSeriesRules().isRecurringDosesOccurAfterSeriesComplete() == false, recommendationStatus != RecommendationStatus.RECOMMENDED && recommendationStatus != RecommendationStatus.RECOMMENDED_IN_FUTURE)
 	then
 		String lStrNumberRemaining = "0";
 		modify($ss) {
@@ -3272,7 +3369,7 @@ rule "Series Display: Set Number of Doses Remaining to 'Recurring' for a Series 
 	salience 5
 	when
 		$ss : SeriesDisplaySelection(seriesDisplaySelectionType != SeriesDisplaySelectionType.SERIES_DISPLAY_NONE, isSeriesDisplaySelectionDeterminationComplete() == false)
-		$tssamevg : TargetSeries(vaccineGroup == $ss.vaccineGroup, isSeriesComplete() == true, getSeriesRules().isRecurringDosesOccurAfterSeriesComplete() == true, recommendationStatus == RecommendationStatus.RECOMMENDED || recommendationStatus == RecommendationStatus.RECOMMENDED_IN_FUTURE)
+		$tssamevg : TargetSeries(this == $ss.targetSeries, isSeriesComplete() == true, getSeriesRules().isRecurringDosesOccurAfterSeriesComplete() == true, recommendationStatus == RecommendationStatus.RECOMMENDED || recommendationStatus == RecommendationStatus.RECOMMENDED_IN_FUTURE)
 	then
 		modify($ss) {
 			setNumberOfDosesRemaining("Recurring"),
@@ -3292,7 +3389,7 @@ rule "Series Display: Append N/A for Doses Remaining to Recommendation for a Ser
 	salience 5
 	when
 		$ss : SeriesDisplaySelection(seriesDisplaySelectionType != SeriesDisplaySelectionType.SERIES_DISPLAY_NONE, isSeriesDisplaySelectionDeterminationComplete() == false)
-		$tssamevg : TargetSeries(vaccineGroup == $ss.vaccineGroup, recommendationStatus == RecommendationStatus.NOT_RECOMMENDED)
+		$tssamevg : TargetSeries(this == $ss.targetSeries, recommendationStatus == RecommendationStatus.NOT_RECOMMENDED)
 	then
 		String lStrNumberRemaining = "0";
 		modify($ss) {
@@ -3314,8 +3411,8 @@ rule "Series Display: Output Series Display Selections and Number of Doses Remai
 		$sdlist : List() from
 			accumulate($sdthis : SeriesDisplaySelection(targetSeries.vaccineGroup == $ts.vaccineGroup, seriesDisplaySelectionType != SeriesDisplaySelectionType.SERIES_DISPLAY_NONE, isSeriesDisplaySelectionDeterminationComplete() == true), collectList($sdthis));
 	then
-  PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact));
-		p.outputSeriesDisplaySelectionsAndDosesRemainingInEmbeddedSubstanceAdministrationProposals(focalPersonId, $sdlist, $sap, outputNumberOfDosesRemaining);
+  PayloadHelper p = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact), supplementalTextMode);
+		p.outputSeriesDisplaySelectionsAndDosesRemainingInEmbeddedSubstanceAdministrationProposals(focalPersonId, $sdlist, $sap, outputNumberOfDosesRemaining, evalTime);
 		ICELogicHelper.logDRLDebugMessage(drools.getRule().getName(), "Series Display Selection \": " + $ts.seriesName);
 end
 

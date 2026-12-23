@@ -14,7 +14,9 @@ import org.opencds.vmr.v1_0.schema.RelatedClinicalStatement;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
-/** Organization references to the schedule authorities named in a vaccine group's authority observation. */
+/**
+ * Organization references to the schedule authorities named in a vaccine group's authority observation.
+ */
 @Component
 public class ScheduleAuthorityExtensionBuilder
 {

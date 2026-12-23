@@ -5,17 +5,107 @@ see the [Documentation Revision History](revision-history.md).
 
 Release notes are also available at https://cdsframework.atlassian.net/wiki/spaces/ICE/pages/78479371/Release+Notes
 
-## 2.61.2 — November 20, 2026
+## 2.62.1 — December 23, 2026
+
+### Actions for Implementers
+
+- **External configuration** — Remove the `|1.0.0` suffix from bundled knowledge-base URLs in local configuration overrides.
+  See [Knowledge-base configuration](configuration/runtime-configuration.md#knowledge-base-configuration-in-ice-2621).
+- **FHIR knowledge-base versions:** The forecast operation accepts the versionless knowledge-base canonical, `|latest`,
+  the running ICE version, or the legacy `|1.0.0` alias. Other versions of a configured knowledge base return an
+  unsupported-version response. The response reports the running ICE version without the former `ICE_` prefix. Review
+  clients that parse the engine version or route requests by knowledge-base version. See the
+  [FHIR R6 Implementation Guide](implementation-guides/ICE-FHIR-R6-Implementation-Guide.md#knowledge-base-version).
+- **FHIR supplemental text:** FHIR responses use the specific coded supplemental-reason representation regardless of
+  `supplemental-text-mode`. SOAP/vMR continues to use the configured mode. Review FHIR clients that consume the previous
+  generic `SUPPLEMENTAL_TEXT` representation. See [Output Configuration](configuration/output-configuration.md#supplemental-text).
+- **Vaccine display names:** Supported vaccine concepts use CDC CVX short descriptions for `display`, with curated ICE
+  labels available as `customName` properties where configured. Review clients that rely on vaccine display text. See the
+  [vaccine endpoint guidance](implementation-guides/ICE-API-Client-Integration-Guide.md#supporting-data-client).
+- **Schedule authorities:** When enabled, schedule authorities are returned only when the assessment date is the ICE
+  server's current date. See [Output Configuration](configuration/output-configuration.md#vaccine-group-rules-artifact-and-schedule-authorities).
+- **Series and season overrides:** Individual environment variables can use series and season identifier aliases with
+  the identifier's underscores removed. Canonical identifiers remain supported in YAML and JSON. Unknown, ambiguous, or
+  duplicate aliases are rejected. See [Series and Season Overrides](configuration/series-and-season-overrides.md).
+- **Custom influenza and infant RSV dates** — If you use standard season dates, no configuration changes are needed.
+  If you relied on custom dates for the 2015–2016 influenza season or the 2024–2025 infant RSV season carrying forward,
+  [configure each later season](configuration/series-and-season-overrides.md#season-overrides) that needs custom dates.
+  ICE will not start if seasons within the same vaccine group overlap.
+- **Season codes** — If your system uses a fixed list of season codes, update it to accept the new annual influenza
+  and infant RSV codes. See [Season Codes](reference/season.md).
+- **Season and interval validation** — Unsupported override targets and invalid or conflicting dose intervals can
+  prevent startup. See
+  [Season determination logic](configuration/series-and-season-overrides.md#season-determination-logic) and
+  [Interval overrides](configuration/series-and-season-overrides.md#interval-overrides).
 
 ### Vaccine Group Changes
 
 #### COVID-19
 
-If a patient's only target-dose-1 shots for a season were invalid and given before age 65, and the patient then receives a
-shot at age 65 or older in the same season, ICE now switches to the Seasonal 2-dose COVID-19 Series (>= 65 years) for that
-season, starting with target dose 1. Previously, ICE stayed in the Seasonal 1-dose COVID-19 Series (2–64 years) and
-evaluated the shot at 65 or older as invalid (`ABOVE_MAXIMUM_AGE_SERIES`). Shots given before age 65 keep their
-evaluation in the 2–64 years series. The existing switch after a valid target dose 1 before age 65 is unchanged.
+- Corrected seasonal routing, prior-dose handling, and interval and forecast-date calculations, including cases with
+  different vaccine products and doses in earlier seasons.
+- When the only attempts at target dose 1 in the seasonal 2–64 series were invalid before age 65, ICE evaluates the
+  next dose given at age 65 or older in the same season as target dose 1 in the 65-and-older series. Earlier
+  evaluations are retained.
+- Corrected historical product-specific and skip-dose rule conditions. See the clinical schedule for the applicable
+  season and product rules.
+
+#### DTP, Hepatitis A, and Hepatitis B
+
+- Corrected DTP prior-antigen checks and series-specific exception handling.
+- Corrected Hepatitis A and B series selection and revalidation, including Twinrix and Heplisav-B histories. ICE now
+  retains `VACCINE_NOT_ALLOWED_FOR_THIS_DOSE` when it is the only invalid reason in the affected Hepatitis B case.
+- Non-adjacent dose intervals can be configured in series plans and overridden for an existing dose pair, subject to
+  the documented vaccine-group exceptions.
+
+#### Influenza and RSV
+
+- When season output is enabled, results identify the applicable season, such as 2026–2027. You can customize dates
+  for an individual influenza or infant RSV season without editing supporting data or waiting for a new ICE release.
+- Added season recommendation start dates and corrected next-season forecast boundaries. An earliest date in the
+  off-season moves to the next season's start; a recommended date before its recommendation start moves to that start.
+  See [Season determination logic](configuration/series-and-season-overrides.md#season-determination-logic).
+- Corrected influenza prior-season selection and interval handling, RSV and influenza season-boundary history checks,
+  and RSV series-completion and booster conditions.
+
+#### Meningococcal B, Hib, and Pneumococcal
+
+- Corrected MenB series-switch validation for mixed or invalid histories and preserved the intended Hib series-selection
+  history guard.
+- For patients aged 24 or older who started but did not complete a MenB series, ICE now returns a conditional
+  recommendation with reason `HIGH_RISK` instead of forecasting the next dose. Patients aged 24 or older with no
+  MenB doses on record already received this recommendation. When supplemental text is enabled, ICE now includes
+  it for both groups.
+- Corrected same-day vaccine processing guards and pneumococcal product precedence within the applicable series.
+- Corrected PCV21 identification and PCV7 age-dependent interval handling. Corrected pneumococcal recommendation
+  reason handling for applicable completed-series scenarios.
+
+#### MMR
+
+- Added supplemental text to the existing evaluation for MMR doses administered outside the routine series.
+
+#### Mpox and Polio
+
+- Corrected Mpox series-completion and booster conditions and made Polio completion and booster conditions distinct.
+
+### General Rules and Core Service
+
+- When series information is enabled, ICE omits season output outside configured output dates while retaining the
+  series. See [Season Output Dates](reference/season.md#season-output-dates).
+- Corrected immunity handling to count distinct diseases with effective evidence, including future-dated and duplicate
+  observations. Direct vMR observations can now use supported contextual-condition codes; existing disease/source inputs
+  remain supported. See [Contextual Conditions](reference/contextual-conditions.md).
+- Made series selection more consistent across seasonal and nonseasonal candidates and corrected how doses remaining
+  are associated with the displayed series.
+- Corrected shared rule conditions, evaluation guards, and forecast status handling.
+- Hardened XML parsing for vMR requests and configuration; DOCTYPE declarations are rejected and external entity
+  resolution is disabled.
+- Preserved supplied administration times and offsets in vMR evaluation output when the interval can remain ordered.
+
+### FHIR Interface
+
+- FHIR contextual conditions use the same immunity concepts as equivalent legacy vMR observations. Supporting-data
+  requests use the updated knowledge-base canonical and version handling.
 
 ## 2.61.1 — November 12, 2026
 
@@ -112,6 +202,9 @@ Corrected an issue affecting some patient histories containing both Bexsero and 
 to select the appropriate MenB series after converting the Bexsero two-dose series to a three-dose series, resulting in
 empty clinical output. ICE now selects the series and returns evaluations and forecasts for these histories.
 
+Affected histories contain a Trumenba dose (CVX 162 or 316) and a Bexsero dose (CVX 163), with Bexsero as the most recent
+dose, where history evaluation converted the Bexsero two-dose series to the three-dose series before series selection.
+
 #### Pneumococcal
 
 Updated adult risk-based supplemental text to distinguish routine vaccination beginning at age 50 from recommendations
@@ -122,10 +215,14 @@ for adults ages 19–49 with certain risk factors.
 Corrected the selected series and season displayed with a recommendation when an adult has an infant RSV vaccination
 history. ICE now displays the series that produced the recommendation instead of potentially selecting the infant
 series or pairing the adult series with the infant season. Dose evaluations continue to show the infant series and its
-season when applicable.
+season when applicable. The issue affected patients assessed at age 20 months or older who had an RSV dose given at infant
+age; both the infant and adult series were selected, and the series reported with the recommendation could vary between
+otherwise identical requests.
 
 RSV CVX codes 304, 314, and 315 are now identified as unspecified formulations. This allows the existing same-day
 duplicate-dose rules to evaluate an unspecified RSV dose alongside a formulation-specific dose given on the same day.
+Previously, the duplicate-dose rule did not apply to these codes, so the evaluation of such a same-day pair depended on
+processing order.
 
 ### General Rules
 
@@ -137,7 +234,9 @@ duplicate-dose rules to evaluate an unspecified RSV dose alongside a formulation
   CVX 121 from Varicella evaluation; the supported-vaccine reference lists it under Zoster. This prepares for future rule
   work and does not add CVX 121 to the Varicella supported-vaccine list.
 - Same-day vaccine components are ordered deterministically during processing. This addresses dependence on request order;
-  individual clinical outcomes should be validated using the applicable regression scenarios.
+  individual clinical outcomes should be validated using the applicable regression scenarios. The issue affected histories
+  with more than one vaccine component administered on the same date, where reordering those administrations in the request
+  could change which component was processed first.
 
 ### Core Service and Configuration
 

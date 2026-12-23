@@ -1,6 +1,6 @@
 cds-engine:
   knowledge-base-definition-map:
-    "[https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0]":
+    "[https://terminology.cdsframework.org/PlanDefinition/ice-forecast]":
       plan-definitions:
         HPV_3_DOSE_SERIES:
           resource-type: PlanDefinition
@@ -61,9 +61,7 @@ cds-engine:
                         coding:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '118'
-                            display: HPV, bivalent
                             version: CVX
-                        text: HPV, bivalent
                     - url: preferred
                       value-boolean: true
                 - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-vaccine
@@ -73,9 +71,7 @@ cds-engine:
                         coding:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '137'
-                            display: HPV NOS
                             version: CVX
-                        text: HPV NOS
                     - url: preferred
                       value-boolean: true
                 - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-vaccine
@@ -85,9 +81,7 @@ cds-engine:
                         coding:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '62'
-                            display: HPV, quadrivalent
                             version: CVX
-                        text: HPV, quadrivalent
                     - url: preferred
                       value-boolean: true
                 - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-vaccine
@@ -97,9 +91,7 @@ cds-engine:
                         coding:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '165'
-                            display: HPV9
                             version: CVX
-                        text: HPV9
                     - url: preferred
                       value-boolean: true
             - id: dose-2
@@ -114,9 +106,7 @@ cds-engine:
                         coding:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '118'
-                            display: HPV, bivalent
                             version: CVX
-                        text: HPV, bivalent
                     - url: preferred
                       value-boolean: true
                 - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-vaccine
@@ -126,9 +116,7 @@ cds-engine:
                         coding:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '137'
-                            display: HPV NOS
                             version: CVX
-                        text: HPV NOS
                     - url: preferred
                       value-boolean: true
                 - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-vaccine
@@ -138,9 +126,7 @@ cds-engine:
                         coding:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '62'
-                            display: HPV, quadrivalent
                             version: CVX
-                        text: HPV, quadrivalent
                     - url: preferred
                       value-boolean: true
                 - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-vaccine
@@ -150,9 +136,7 @@ cds-engine:
                         coding:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '165'
-                            display: HPV9
                             version: CVX
-                        text: HPV9
                     - url: preferred
                       value-boolean: true
               related-action:
@@ -181,9 +165,7 @@ cds-engine:
                         coding:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '118'
-                            display: HPV, bivalent
                             version: CVX
-                        text: HPV, bivalent
                     - url: preferred
                       value-boolean: true
                 - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-vaccine
@@ -193,9 +175,7 @@ cds-engine:
                         coding:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '137'
-                            display: HPV NOS
                             version: CVX
-                        text: HPV NOS
                     - url: preferred
                       value-boolean: true
                 - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-vaccine
@@ -205,9 +185,7 @@ cds-engine:
                         coding:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '62'
-                            display: HPV, quadrivalent
                             version: CVX
-                        text: HPV, quadrivalent
                     - url: preferred
                       value-boolean: true
                 - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-vaccine
@@ -217,9 +195,7 @@ cds-engine:
                         coding:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '165'
-                            display: HPV9
                             version: CVX
-                        text: HPV9
                     - url: preferred
                       value-boolean: true
               related-action:
@@ -239,11 +215,9 @@ cds-engine:
                   extension:
                     - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-interval-constraint
                       extension:
-                        - url: absoluteMinimumInterval
-                          value-string: 5m-4d
+                        # The absolute minimum depends on the dose 3 date and remains in the HPV evaluation rules.
                         - url: minimumInterval
                           value-string: 5m
                         - url: earliestRecommendedInterval
                           value-string: 6m
-                        - url: latestRecommendedInterval
-                          value-string: 13m+4w
+                        # Overdue intervals depend on age at dose 1 and remain in the HPV recommendation rules.

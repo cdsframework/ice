@@ -14,6 +14,7 @@ public record EvaluationRequestDataItem(String focalPersonId,
                                         String inputItemName,
                                         String inputContainingEntityId,
                                         String interactionId,
-                                        URI serverUri)
+                                        URI serverUri,
+                                        RequestProtocol requestProtocol)
 {
 }

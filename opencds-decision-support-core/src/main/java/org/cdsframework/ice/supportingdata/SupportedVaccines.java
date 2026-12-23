@@ -265,8 +265,8 @@ public class SupportedVaccines implements SupportingData
                     if (cp.valueString() != null)
                         lRecommendedMaximumAgeForUse = new TimePeriod(cp.valueString());
                 }
-                // already processed
-                case "conceptMapping", "supported", "outboundCode" ->
+                // Mapping and display metadata do not affect vaccine rules.
+                case "conceptMapping", "supported", "outboundCode", "customName", "brandName" ->
                 {
                 }
                 default -> log.warn(_METHODNAME + "Unsupported properties found for vaccine: {} - {}", lcccli.getCdsListItemName(),

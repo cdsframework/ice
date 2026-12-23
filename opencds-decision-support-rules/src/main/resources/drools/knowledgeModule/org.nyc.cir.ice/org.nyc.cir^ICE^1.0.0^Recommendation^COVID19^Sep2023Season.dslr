@@ -13,7 +13,6 @@ import org.cdsframework.ice.service.ICELogicHelper;
 import org.cdsframework.ice.service.Recommendation;
 import org.cdsframework.ice.service.RecommendationStatus;
 import org.cdsframework.ice.service.Season;
-import org.cdsframework.ice.service.Schedule;
 import org.cdsframework.ice.service.SeriesRules;
 import org.cdsframework.ice.service.TargetDose;
 import org.cdsframework.ice.service.TargetSeries;
@@ -21,7 +20,6 @@ import org.cdsframework.ice.util.TimePeriod;
 import org.cdsframework.ice.util.TimePeriod.DurationType;
 import org.cdsframework.ice.service.Vaccine;
 import org.cdsframework.ice.supportingdatatmp.SupportedFactConcept;
-import org.cdsframework.ice.supportingdata.BaseDataRecommendationReason;
 
 expander ../../knowledgeCommon/org.cdsframework.ice/org.cdsframework^ICE^1.0.0.dsl;
 
@@ -78,26 +76,6 @@ end
  *   handled in evaluation rule set)
  *   COVID-19 recommendations are based on the rules in effect as of the evaluation date. (recommendation rule, handled here)
  */
-//rule "COVID-19(Sep2023/Aug2024): If the evaluation date is prior to the 2024-2025 season start date (8/22/2024), the target series is in the 2023-2024 season, and the series is complete, recommendation is NOT_RECOMMENDED / COMPLETE"
-//	dialect "mvel"
-//	ruleflow-group "RecommendationForecast^customRecommendationRule^COVID_19_SEP_2023_SEASON"
-//	when
-//		There is a Series $targetSeries that needs forecasting
-//			- the Series belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.COVID_19"
-//			- the Series is Complete
-//			- the Series belongs to the Season with name "SUPPORTED_SEASON.COVID_19_SEP_2023_SEASON"
-//		There exists a Season
-//			- the name of the Season is "SUPPORTED_SEASON.COVID_19_AUG_2024_SEASON"
-//			- the fully specified season start date is > evalTime
-//	then
-//		Create a Recommendation as $recommendation with Status RecommendationStatus.NOT_RECOMMENDED for the Series $targetSeries
-//		Set the Recommendation Reason for $recommendation to "RECOMMENDATION_REASON_CONCEPT.COMPLETE"
-//		Include the Recommendation $recommendation for Consideration in the final Forecast of the Series
-//		Mark Forecasting of the Series $targetSeries Complete
-//		Record that this Series Rule was Processed for the TargetSeries $targetSeries
-//		Log that this Series Rule fired for the Series $targetSeries
-//end
-
 /**
  * When recommending in the Seasonal COVID-19 Pfizer Series (< 5 years) or the Seasonal COVID-19 Moderna Series (< 5 years),
  * recommend at the CVX code level. Recommend the vaccine product applicable for the series and the patient's age, based on the
@@ -244,7 +222,6 @@ rule "COVID-19(Sep2023/Aug2024): If the patient is >= 5 years as of the recommen
 			- the shot belongs to the vaccine group "VACCINE_GROUP_CONCEPT.COVID_19"
 			- the administration date of the shot is > $lastAdministeredShotDate
 		The patient information $assign_oEvaluatedPerson must be known to complete writing this rule
-			- make note of the patient's birthdate as $dtBirthDate
 			- make note of the date as $dateAt5yrs when the patient is "5y" of age
 		Confirm the date evalTime is on the same date or after $dateAt5yrs || the date $recommendationDate is on the same date or after $dateAt5yrs
 		Confirm elapsed time between $lastAdministeredShotDate and evalTime >= "8w" || elapsed time between $lastAdministeredShotDate and $recommendationDate >= "8w"
@@ -810,7 +787,6 @@ rule "COVID-19(Sep2023/Aug2024 >= 5ys): If the recommendation date for dose 2 is
 			- make note of the recommendation date as $recommendationDate
 			- post processing on the Series forecast has not already been run
 		The Patient information $patientInfo must be known to complete writing this rule
-			- make note of the Patient's birthdate as $birthDate
 		Confirm the date evalTime is before $recommendationDate && elapsed time between evalTime and $recommendationDate >= "1y"
 	then
 		Create a Recommendation as $recommendation with Status RecommendationStatus.NOT_RECOMMENDED for the Series $targetSeries
@@ -1096,7 +1072,7 @@ end
 
 /**
  * In the 2023-2024 season, the absolute minimum interval (see evaluation rules), minimum interval and recommended interval from
- * dose 3 to dose 4 are, respectively, 8w-4d, 8w and 6m.
+ * dose 3 to dose 4 are, respectively, 4m-4d, 4m and 4m.
  * Absolute minimum interval rule is in this rule file; recommended interval rules are in the recommendation rule file.
  * This overrides the value set in the series table, which is set for the latest season.
  */
@@ -1238,7 +1214,6 @@ rule "COVID-19(Sep2023/Aug2024 Novavax Series): If the recommendation date for d
 			- make note of the recommendation date as $recommendationDate
 			- post processing on the Series forecast has not already been run
 		The Patient information $patientInfo must be known to complete writing this rule
-			- make note of the Patient's birthdate as $birthDate
 		Confirm the date evalTime is before $recommendationDate && elapsed time between evalTime and $recommendationDate >= "1y"
 	then
 		Create a Recommendation as $recommendation with Status RecommendationStatus.NOT_RECOMMENDED for the Series $targetSeries

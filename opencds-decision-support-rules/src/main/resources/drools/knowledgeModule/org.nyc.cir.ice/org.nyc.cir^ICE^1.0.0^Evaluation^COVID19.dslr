@@ -1,5 +1,6 @@
 package knowledgeModule.org.nyc.cir.ice;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import org.opencds.vmr.v1_0.internal.EvalTime;
@@ -155,7 +156,6 @@ rule "COVID-19(9/12/2023+): For any prior formulation administered in a COVID-19
 			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.COVID_19"
 			- the vaccine administered a member of ("VACCINE_CVX_207", "VACCINE_CVX_208", "VACCINE_CVX_210", "VACCINE_CVX_212", "VACCINE_CVX_217", "VACCINE_CVX_218", "VACCINE_CVX_219", "VACCINE_CVX_221", "VACCINE_CVX_227", "VACCINE_CVX_228", "VACCINE_CVX_229", "VACCINE_CVX_230", "VACCINE_CVX_300", "VACCINE_CVX_301", "VACCINE_CVX_302", "VACCINE_CVX_502", "VACCINE_CVX_510", "VACCINE_CVX_511", "VACCINE_CVX_512", "VACCINE_CVX_519", "VACCINE_CVX_520", "VACCINE_CVX_521")
 		    - the administration date of the shot is >= "12-Sep-2023"
-			- make note of the date this shot was administered as $administrationDate
 			- make note of the associated series as $associatedTargetSeries
 	then
 		Record that this dose rule was Processed for the TargetDose $currentShot
@@ -172,7 +172,6 @@ rule "COVID-19(9/12/2023+): If a prior formulation is administered (excluding CV
 			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.COVID_19"
 			- the vaccine administered a member of ("VACCINE_CVX_207", "VACCINE_CVX_208", "VACCINE_CVX_210", "VACCINE_CVX_212", "VACCINE_CVX_217", "VACCINE_CVX_218", "VACCINE_CVX_219", "VACCINE_CVX_221", "VACCINE_CVX_227", "VACCINE_CVX_228", "VACCINE_CVX_229", "VACCINE_CVX_230", "VACCINE_CVX_300", "VACCINE_CVX_301", "VACCINE_CVX_302", "VACCINE_CVX_500", "VACCINE_CVX_501", "VACCINE_CVX_502", "VACCINE_CVX_503", "VACCINE_CVX_504", "VACCINE_CVX_505", "VACCINE_CVX_506", "VACCINE_CVX_507", "VACCINE_CVX_508", "VACCINE_CVX_509", "VACCINE_CVX_510", "VACCINE_CVX_511", "VACCINE_CVX_512", "VACCINE_CVX_513", "VACCINE_CVX_514", "VACCINE_CVX_515",  "VACCINE_CVX_516", "VACCINE_CVX_517", "VACCINE_CVX_518", "VACCINE_CVX_519", "VACCINE_CVX_520", "VACCINE_CVX_521")
 			- the administration date of the shot is >= "12-Sep-2023"
-			- make note of the date this shot was administered as $administrationDate
 			- make note of the associated series as $associatedTargetSeries
 	then
 		Include the reason for shot $currentShot Invalid due to "Vaccine Not Allowed"
@@ -361,7 +360,7 @@ rule "COVID-19: Invoke separate agenda group for postEvaluationCheck of shots in
 			- that has already been evaluated
 			- the administered shot number is > $administeredShotNumberFocus
 		There is a Series $targetSeries identified by $associatedTargetSeries
-		    - the series does not belong to the season with name "SUPPORTED_SEASON.COVID_19_DEC_2020_SEASON"
+		    - the Season Start Date for the Series is >= LocalDate.of(2023,9,12)
 	then
 		Record that this dose rule was Processed for the TargetDose $currentShot
 		Log that this dose rule fired for the dose $currentShot in the Series $targetSeries

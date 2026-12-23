@@ -1,5 +1,6 @@
 package org.cdsframework.ice.supportingdata;
 
+import java.util.List;
 import java.util.Map;
 
 import jakarta.validation.Valid;
@@ -20,6 +21,6 @@ public record SeriesData(@NotNull
                          Boolean doseNumberCalculationBasedOnDiseasesTargetedByVaccinesAdministered,
                          @NotEmpty
                          Map<String, @Valid Dose> doses,
-                         Map<String, @Valid DoseInterval> doseIntervals)
+                         List<@Valid DoseInterval> doseIntervals)
 {
 }

@@ -1,5 +1,8 @@
 package org.cdsframework.ice.service;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -7,6 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.cdsframework.fhir.CodeableConcept;
 import org.cdsframework.fhir.Coding;
@@ -20,7 +24,12 @@ import org.cdsframework.ice.supportingdata.Series;
 import org.cdsframework.ice.supportingdata.SeriesData;
 import org.cdsframework.ice.supportingdata.Vaccine;
 import org.cdsframework.ice.supportingdata.VaccineGroup;
+import org.springframework.util.ObjectUtils;
+import org.springframework.util.StringUtils;
 
+import lombok.experimental.UtilityClass;
+
+@UtilityClass
 public class PlanDefinitionSeriesDataConsumer
 {
     private record DoseParseResult(Map<String, Dose> doses,
@@ -68,24 +77,20 @@ public class PlanDefinitionSeriesDataConsumer
             Map.of("2.16.840.1.113883.3.795.12.100.10", "ICE Vaccine Series", "2.16.840.1.113883.3.795.12.100.1",
                     "ICE Vaccine Group", "2.16.840.1.113883.12.292", "CVX", "http://hl7.org/fhir/sid/cvx", "CVX");
 
-    public Map<String, SeriesData> toSeriesDataMap(final Map<String, PlanDefinition> planDefinitions)
+    public static Map<String, SeriesData> toSeriesDataMap(final Map<String, PlanDefinition> planDefinitions)
     {
-        if (planDefinitions == null || planDefinitions.isEmpty())
+        if (ObjectUtils.isEmpty(planDefinitions))
             return Map.of();
 
-        final Map<String, SeriesData> seriesDataByCode = new LinkedHashMap<>();
-        planDefinitions.forEach((seriesCode, planDefinition) ->
-        {
-            if (seriesCode == null || seriesCode.isBlank() || planDefinition == null)
-                return;
-            if (!isSeriesPlanDefinition(planDefinition))
-                return;
-            seriesDataByCode.put(seriesCode, toSeriesData(planDefinition));
-        });
-        return Map.copyOf(seriesDataByCode);
+        return planDefinitions.entrySet()
+                .stream()
+                .filter(entry -> StringUtils.hasText(entry.getKey()) && entry.getValue() != null && isSeriesPlanDefinition(
+                        entry.getValue()))
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> toSeriesData(entry.getValue()), (_, b) -> b,
+                        LinkedHashMap::new));
     }
 
-    public boolean isSeriesPlanDefinition(final PlanDefinition planDefinition)
+    public static boolean isSeriesPlanDefinition(final PlanDefinition planDefinition)
     {
         return Optional.ofNullable(planDefinition)
                 .map(PlanDefinition::meta)
@@ -97,12 +102,12 @@ public class PlanDefinitionSeriesDataConsumer
                 .orElse(false);
     }
 
-    private SeriesData toSeriesData(final PlanDefinition planDefinition)
+    private static SeriesData toSeriesData(final PlanDefinition planDefinition)
     {
         final Extension seriesMetadata = getRequiredExtension(planDefinition.extension(), SERIES_METADATA_EXTENSION_URL);
         final Series series = parseSeries(getRequiredCodeableConcept(seriesMetadata, SERIES_CODE_EXTENSION_URL));
 
-        final Integer numberOfDosesInSeries =
+        final int numberOfDosesInSeries =
                 Optional.ofNullable(getOptionalInteger(seriesMetadata.extension(), NUMBER_OF_DOSES_IN_SERIES_EXTENSION_URL))
                         .orElseGet(() -> Optional.ofNullable(planDefinition.action()).orElse(List.of()).size());
         if (numberOfDosesInSeries <= 0)
@@ -121,40 +126,36 @@ public class PlanDefinitionSeriesDataConsumer
         return new SeriesData(series, numberOfDosesInSeries, recurringDosesAfterSeriesComplete, parseSeasonMap(seriesMetadata),
                 parseVaccineGroupMap(seriesMetadata), seriesGroup, patientStartAge, patientEndAge,
                 doseNumberCalculationBasedOnDiseasesTargetedByVaccinesAdministered, doseParseResult.doses(),
-                parseDoseIntervalMap(planDefinition.action(), doseParseResult.doseNumberByActionId()));
+                parseDoseIntervals(planDefinition.action(), doseParseResult.doseNumberByActionId()));
     }
 
-    private Map<String, VaccineGroup> parseVaccineGroupMap(final Extension seriesMetadata)
+    private static Map<String, VaccineGroup> parseVaccineGroupMap(final Extension seriesMetadata)
     {
         final Map<String, VaccineGroup> vaccineGroups = new LinkedHashMap<>();
 
         int key = 1;
-        for (final Extension vaccineGroupExtension : findextension(seriesMetadata.extension(), VACCINE_GROUP_EXTENSION_URL))
-        {
-            final CodeableConcept concept = requireCodeableConcept(vaccineGroupExtension, VACCINE_GROUP_EXTENSION_URL);
-            vaccineGroups.put(Integer.toString(key++), parseVaccineGroup(concept));
-        }
+        for (final Extension vaccineGroupExtension : findExtensions(seriesMetadata.extension(), VACCINE_GROUP_EXTENSION_URL))
+            vaccineGroups.put(Integer.toString(key++),
+                    parseVaccineGroup(requireCodeableConcept(vaccineGroupExtension, VACCINE_GROUP_EXTENSION_URL)));
 
         if (vaccineGroups.isEmpty())
             throw new IllegalArgumentException("PlanDefinition series metadata must include at least one vaccineGroup");
-        return Map.copyOf(vaccineGroups);
+
+        return Collections.unmodifiableMap(vaccineGroups);
     }
 
-    private Map<String, Season> parseSeasonMap(final Extension seriesMetadata)
+    private static Map<String, Season> parseSeasonMap(final Extension seriesMetadata)
     {
         final Map<String, Season> seasons = new LinkedHashMap<>();
 
         int key = 1;
-        for (final Extension seasonExtension : findextension(seriesMetadata.extension(), SEASON_EXTENSION_URL))
-        {
-            final CodeableConcept concept = requireCodeableConcept(seasonExtension, "season");
-            seasons.put(Integer.toString(key++), parseSeason(concept));
-        }
+        for (final Extension seasonExtension : findExtensions(seriesMetadata.extension(), SEASON_EXTENSION_URL))
+            seasons.put(Integer.toString(key++), parseSeason(requireCodeableConcept(seasonExtension, "season")));
 
-        return seasons.isEmpty() ? null : Map.copyOf(seasons);
+        return seasons.isEmpty() ? null : Collections.unmodifiableMap(seasons);
     }
 
-    private DoseParseResult parseDoses(final List<PlanDefinition.Action> actions)
+    private static DoseParseResult parseDoses(final List<PlanDefinition.Action> actions)
     {
         final List<PlanDefinition.Action> actionList = Optional.ofNullable(actions).orElse(List.of());
         if (actionList.isEmpty())
@@ -169,7 +170,7 @@ public class PlanDefinitionSeriesDataConsumer
             if (action == null)
                 continue;
 
-            final Integer doseNumber = resolveDoseNumber(action, i);
+            final int doseNumber = resolveDoseNumber(action, i);
             final String doseKey = Integer.toString(doseNumber);
             if (doses.containsKey(doseKey))
                 throw new IllegalArgumentException("Duplicate dose number '%s' in PlanDefinition actions".formatted(doseKey));
@@ -183,20 +184,20 @@ public class PlanDefinitionSeriesDataConsumer
                     getOptionalString(ageExtensions, LATEST_RECOMMENDED_AGE_EXTENSION_URL),
                     getOptionalString(ageExtensions, ABSOLUTE_MAXIMUM_AGE_EXTENSION_URL), parseDoseVaccineMap(action)));
 
-            if (action.id() != null && !action.id().isBlank())
+            if (StringUtils.hasText(action.id()))
                 doseNumberByActionId.put(action.id(), doseNumber);
         }
 
         if (doses.isEmpty())
             throw new IllegalArgumentException("PlanDefinition series data must include at least one dose action");
 
-        return new DoseParseResult(Map.copyOf(doses), Map.copyOf(doseNumberByActionId));
+        return new DoseParseResult(Collections.unmodifiableMap(doses), Collections.unmodifiableMap(doseNumberByActionId));
     }
 
-    private Map<String, DoseVaccine> parseDoseVaccineMap(final PlanDefinition.Action action)
+    private static Map<String, DoseVaccine> parseDoseVaccineMap(final PlanDefinition.Action action)
     {
         final Map<String, DoseVaccine> doseVaccines = new LinkedHashMap<>();
-        final List<Extension> doseVaccineExtensions = findextension(action.extension(), DOSE_VACCINE_EXTENSION_URL);
+        final List<Extension> doseVaccineExtensions = findExtensions(action.extension(), DOSE_VACCINE_EXTENSION_URL);
 
         for (int i = 0; i < doseVaccineExtensions.size(); i++)
         {
@@ -214,14 +215,13 @@ public class PlanDefinitionSeriesDataConsumer
         if (doseVaccines.isEmpty())
             throw new IllegalArgumentException("PlanDefinition actions must include at least one dose vaccine");
 
-        return Map.copyOf(doseVaccines);
+        return Collections.unmodifiableMap(doseVaccines);
     }
 
-    private Map<String, DoseInterval> parseDoseIntervalMap(final List<PlanDefinition.Action> actions,
+    private static List<DoseInterval> parseDoseIntervals(final List<PlanDefinition.Action> actions,
             final Map<String, Integer> doseNumberByActionId)
     {
-        final Map<String, DoseInterval> doseIntervals = new LinkedHashMap<>();
-        int intervalKey = 1;
+        final List<DoseInterval> doseIntervals = new ArrayList<>();
 
         final List<PlanDefinition.Action> actionList = Optional.ofNullable(actions).orElse(List.of());
         for (int i = 0; i < actionList.size(); i++)
@@ -238,12 +238,18 @@ public class PlanDefinitionSeriesDataConsumer
                     continue;
 
                 final List<Extension> intervalConstraints =
-                        findextension(relatedAction.extension(), DOSE_INTERVAL_CONSTRAINT_EXTENSION_URL);
+                        findExtensions(relatedAction.extension(), DOSE_INTERVAL_CONSTRAINT_EXTENSION_URL);
                 if (intervalConstraints.isEmpty())
                     continue;
 
-                final Integer toDoseNumber = resolveToDoseNumber(action, relatedAction, i, doseNumberByActionId);
-                Integer fromDoseNumber = resolveFromDoseNumber(relatedAction.actionId(), doseNumberByActionId);
+                final int toDoseNumber = resolveToDoseNumber(action, relatedAction, i, doseNumberByActionId);
+                final String fromActionId = relatedAction.actionId();
+                Integer fromDoseNumber = StringUtils.hasText(fromActionId) ? doseNumberByActionId.get(fromActionId) : null;
+                if (fromDoseNumber == null && StringUtils.hasText(fromActionId))
+                    throw new IllegalArgumentException(
+                            "Unknown action-id '%s' for interval constraint on action '%s'".formatted(fromActionId,
+                                    Optional.ofNullable(action.id()).orElse("<unknown>")));
+
                 if (fromDoseNumber == null && toDoseNumber > 1)
                     fromDoseNumber = toDoseNumber - 1;
 
@@ -253,48 +259,39 @@ public class PlanDefinitionSeriesDataConsumer
                                     Optional.ofNullable(action.id()).orElse("<unknown>")));
 
                 for (final Extension intervalConstraint : intervalConstraints)
-                {
-                    doseIntervals.put(Integer.toString(intervalKey++), new DoseInterval(fromDoseNumber, toDoseNumber,
+                    doseIntervals.add(new DoseInterval(fromDoseNumber, toDoseNumber,
                             getOptionalString(intervalConstraint.extension(), ABSOLUTE_MINIMUM_INTERVAL_EXTENSION_URL),
                             getOptionalString(intervalConstraint.extension(), MINIMUM_INTERVAL_EXTENSION_URL),
                             getOptionalString(intervalConstraint.extension(), EARLIEST_RECOMMENDED_INTERVAL_EXTENSION_URL),
                             getOptionalString(intervalConstraint.extension(), LATEST_RECOMMENDED_INTERVAL_EXTENSION_URL)));
-                }
             }
         }
 
-        return doseIntervals.isEmpty() ? null : Map.copyOf(doseIntervals);
+        return doseIntervals.isEmpty() ? null : List.copyOf(doseIntervals);
     }
 
-    private Integer resolveToDoseNumber(final PlanDefinition.Action action, final PlanDefinition.RelatedAction relatedAction,
+    private static int resolveToDoseNumber(final PlanDefinition.Action action, final PlanDefinition.RelatedAction relatedAction,
             final int actionIndex, final Map<String, Integer> doseNumberByActionId)
     {
         final Integer toDose = resolveDoseNumberReference(relatedAction.targetId(), doseNumberByActionId);
-        if (toDose != null)
-            return toDose;
-        return resolveDoseNumber(action, actionIndex);
+        return toDose != null ? toDose : resolveDoseNumber(action, actionIndex);
     }
 
-    private Integer resolveFromDoseNumber(final String actionId, final Map<String, Integer> doseNumberByActionId)
+    private static Integer resolveDoseNumberReference(final String actionReference, final Map<String, Integer> doseNumberByActionId)
     {
-        return resolveDoseNumberReference(actionId, doseNumberByActionId);
-    }
-
-    private Integer resolveDoseNumberReference(final String actionReference, final Map<String, Integer> doseNumberByActionId)
-    {
-        if (actionReference == null || actionReference.isBlank())
+        if (!StringUtils.hasText(actionReference))
             return null;
 
-        final Integer fromDose = doseNumberByActionId.get(actionReference);
-        return fromDose != null ? fromDose : trailingInteger(actionReference);
+        final Integer doseNumber = doseNumberByActionId.get(actionReference);
+        return doseNumber != null ? doseNumber : trailingInteger(actionReference);
     }
 
-    private Integer resolveDoseNumber(final PlanDefinition.Action action, final int actionIndex)
+    private static int resolveDoseNumber(final PlanDefinition.Action action, final int actionIndex)
     {
         return Optional.ofNullable(getOptionalInteger(action.extension(), DOSE_NUMBER_EXTENSION_URL)).orElse(actionIndex + 1);
     }
 
-    private Series parseSeries(final CodeableConcept concept)
+    private static Series parseSeries(final CodeableConcept concept)
     {
         final Coding coding = getRequiredCoding(concept, "series");
         final String codeSystem = requireNonBlank(normalizeCodeSystem(coding.system()), "series codeSystem");
@@ -303,7 +300,7 @@ public class PlanDefinitionSeriesDataConsumer
                 firstNonBlank(coding.display(), concept.text(), coding.code()));
     }
 
-    private VaccineGroup parseVaccineGroup(final CodeableConcept concept)
+    private static VaccineGroup parseVaccineGroup(final CodeableConcept concept)
     {
         final Coding coding = getRequiredCoding(concept, "vaccineGroup");
         final String codeSystem = normalizeCodeSystem(coding.system());
@@ -312,16 +309,16 @@ public class PlanDefinitionSeriesDataConsumer
                 firstNonBlank(coding.display(), concept.text(), coding.code()));
     }
 
-    private Vaccine parseVaccine(final CodeableConcept concept)
+    private static Vaccine parseVaccine(final CodeableConcept concept)
     {
         final Coding coding = getRequiredCoding(concept, "vaccine");
         final String codeSystem = requireNonBlank(normalizeCodeSystem(coding.system()), "vaccine codeSystem");
         return new Vaccine(requireNonBlank(coding.code(), "vaccine code"), codeSystem,
                 requireNonBlank(resolveCodeSystemName(codeSystem, coding.version()), "vaccine codeSystemName"),
-                firstNonBlank(coding.display(), concept.text(), coding.code()));
+                firstNonBlank(coding.display(), concept.text()));
     }
 
-    private Season parseSeason(final CodeableConcept concept)
+    private static Season parseSeason(final CodeableConcept concept)
     {
         final Coding coding = getRequiredCoding(concept, "season");
         final String codeSystem = requireNonBlank(normalizeCodeSystem(coding.system()), "season codeSystem");
@@ -330,7 +327,7 @@ public class PlanDefinitionSeriesDataConsumer
                 firstNonBlank(coding.display(), concept.text(), coding.code()));
     }
 
-    private Coding getRequiredCoding(final CodeableConcept concept, final String fieldName)
+    private static Coding getRequiredCoding(final CodeableConcept concept, final String fieldName)
     {
         return Optional.ofNullable(concept)
                 .map(CodeableConcept::coding)
@@ -341,31 +338,31 @@ public class PlanDefinitionSeriesDataConsumer
                 .orElseThrow(() -> new IllegalArgumentException("Required coding for '%s' is missing".formatted(fieldName)));
     }
 
-    private CodeableConcept getRequiredCodeableConcept(final Extension parent,
+    private static CodeableConcept getRequiredCodeableConcept(final Extension parent,
             @SuppressWarnings("SameParameterValue") final String childUrl)
     {
-        final Extension child = getRequiredExtension(parent.extension(), childUrl);
-        return requireCodeableConcept(child, childUrl);
+        return requireCodeableConcept(getRequiredExtension(parent.extension(), childUrl), childUrl);
     }
 
-    private CodeableConcept requireCodeableConcept(final Extension extension, final String fieldName)
+    private static CodeableConcept requireCodeableConcept(final Extension extension, final String fieldName)
     {
-        final CodeableConcept concept = codeableConceptValue(extension);
-        if (concept == null)
-            throw new IllegalArgumentException("Required CodeableConcept extension '%s' is missing".formatted(fieldName));
-        return concept;
+        return Optional.ofNullable(codeableConceptValue(extension))
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Required CodeableConcept extension '%s' is missing".formatted(fieldName)));
     }
 
-    private CodeableConcept codeableConceptValue(final Extension extension)
+    private static CodeableConcept codeableConceptValue(final Extension extension)
     {
         if (extension.valueCodeableConcept() != null)
             return extension.valueCodeableConcept();
+
         if (extension.valueCoding() != null)
             return CodeableConcept.builder().coding(extension.valueCoding()).build();
+
         return null;
     }
 
-    private List<Extension> findextension(final List<Extension> extensions, final String url)
+    private static List<Extension> findExtensions(final List<Extension> extensions, final String url)
     {
         return Optional.ofNullable(extensions)
                 .orElse(List.of())
@@ -375,51 +372,61 @@ public class PlanDefinitionSeriesDataConsumer
                 .toList();
     }
 
-    private Extension getRequiredExtension(final List<Extension> extensions, final String url)
+    private static Extension getRequiredExtension(final List<Extension> extensions, final String url)
     {
         return Optional.ofNullable(getOptionalExtension(extensions, url))
                 .orElseThrow(() -> new IllegalArgumentException("Required extension '%s' is missing".formatted(url)));
     }
 
-    private Extension getOptionalExtension(final List<Extension> extensions, final String url)
+    private static Extension getOptionalExtension(final List<Extension> extensions, final String url)
     {
-        return findextension(extensions, url).stream().findFirst().orElse(null);
+        return findExtensions(extensions, url).stream().findFirst().orElse(null);
     }
 
-    private String getOptionalString(final List<Extension> extensions, final String url)
+    private static String getOptionalString(final List<Extension> extensions, final String url)
     {
-        return findextension(extensions, url).stream()
+        return findExtensions(extensions, url).stream()
                 .findFirst()
-                .map(this::stringValue)
+                .map(PlanDefinitionSeriesDataConsumer::stringValue)
                 .map(String::trim)
                 .filter(value -> !value.isBlank())
                 .orElse(null);
     }
 
-    private Integer getOptionalInteger(final List<Extension> extensions, final String url)
+    private static Integer getOptionalInteger(final List<Extension> extensions, final String url)
     {
-        return findextension(extensions, url).stream().findFirst().map(this::integerValue).orElse(null);
+        return findExtensions(extensions, url).stream()
+                .findFirst()
+                .map(PlanDefinitionSeriesDataConsumer::integerValue)
+                .orElse(null);
     }
 
-    private Boolean getOptionalBoolean(final List<Extension> extensions, final String url)
+    private static Boolean getOptionalBoolean(final List<Extension> extensions, final String url)
     {
-        return findextension(extensions, url).stream().findFirst().map(this::booleanValue).orElse(null);
+        return findExtensions(extensions, url).stream()
+                .findFirst()
+                .map(PlanDefinitionSeriesDataConsumer::booleanValue)
+                .orElse(null);
     }
 
-    private String stringValue(final Extension extension)
+    private static String stringValue(final Extension extension)
     {
         if (extension.valueString() != null)
             return extension.valueString();
+
         if (extension.valueCode() != null)
             return extension.valueCode();
+
         if (extension.valueInteger() != null)
             return Integer.toString(extension.valueInteger());
+
         if (extension.valueBoolean() != null)
             return Boolean.toString(extension.valueBoolean());
+
         return "";
     }
 
-    private Integer integerValue(final Extension extension)
+    private static Integer integerValue(final Extension extension)
     {
         if (extension.valueInteger() != null)
             return extension.valueInteger();
@@ -428,7 +435,7 @@ public class PlanDefinitionSeriesDataConsumer
         return value.isBlank() ? null : Integer.valueOf(value);
     }
 
-    private Boolean booleanValue(final Extension extension)
+    private static Boolean booleanValue(final Extension extension)
     {
         if (extension.valueBoolean() != null)
             return extension.valueBoolean();
@@ -437,15 +444,16 @@ public class PlanDefinitionSeriesDataConsumer
         return value.isBlank() ? null : Boolean.valueOf(value);
     }
 
-    private String normalizeCodeSystem(final String codeSystem)
+    private static String normalizeCodeSystem(final String codeSystem)
     {
         final String value = blankToNull(codeSystem);
         if (value == null)
             return "";
+
         return value.startsWith("urn:oid:") ? value.substring("urn:oid:".length()) : value;
     }
 
-    private String resolveCodeSystemName(final String codeSystem, final String explicitCodeSystemName)
+    private static String resolveCodeSystemName(final String codeSystem, final String explicitCodeSystemName)
     {
         final String explicit = blankToNull(explicitCodeSystemName);
         if (explicit != null)
@@ -456,7 +464,7 @@ public class PlanDefinitionSeriesDataConsumer
         return resolved != null ? resolved : normalizedCodeSystem;
     }
 
-    private Integer trailingInteger(final String value)
+    private static Integer trailingInteger(final String value)
     {
         if (value == null)
             return null;
@@ -465,25 +473,24 @@ public class PlanDefinitionSeriesDataConsumer
         return matcher.matches() ? Integer.valueOf(matcher.group(1)) : null;
     }
 
-    private String requireNonBlank(final String value, final String fieldName)
+    private static String requireNonBlank(final String value, final String fieldName)
     {
-        if (value == null || value.isBlank())
+        if (!StringUtils.hasText(value))
             throw new IllegalArgumentException("Required value for '%s' is missing".formatted(fieldName));
+
         return value;
     }
 
-    private String firstNonBlank(final String... values)
+    private static String firstNonBlank(final String... values)
     {
         if (values == null)
             return null;
-        for (final String value : values)
-            if (value != null && !value.isBlank())
-                return value;
-        return null;
+
+        return Arrays.stream(values).filter(StringUtils::hasText).findFirst().orElse(null);
     }
 
-    private String blankToNull(final String value)
+    private static String blankToNull(final String value)
     {
-        return value == null || value.isBlank() ? null : value;
+        return StringUtils.hasText(value) ? value : null;
     }
 }

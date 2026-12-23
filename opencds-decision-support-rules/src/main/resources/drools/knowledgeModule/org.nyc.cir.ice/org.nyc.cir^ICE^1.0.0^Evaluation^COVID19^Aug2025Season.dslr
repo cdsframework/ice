@@ -59,8 +59,10 @@ rule "COVID-19(Aug2025 2-64yrs/65+ Series abstract): If prior shot is CVX 313 an
             - make note of the date this shot was administered as $dtAdministrationDatePreviousShot
         There does not exist an administered shot
             - the shot belongs to the vaccine group "VACCINE_GROUP_CONCEPT.COVID_19"
+            - the vaccine administered is "VACCINE_CVX_313"
             - the administration date of the shot is > $dtAdministrationDatePreviousShot
             - the administration date of the shot is < $dtAdministrationDateCurrentShot
+            - that has already been evaluated
             - the shot is not ignored
     then
         // no action; child rules do time comparison
@@ -113,6 +115,13 @@ rule "COVID-19(Aug2025 2-64yrs/65+ Series Abstract): If prior shot is NOT CVX 31
             - the shot is not ignored
             - the vaccine administered is not "VACCINE_CVX_313"
             - make note of the date this shot was administered as $dtAdministrationDatePreviousShot
+        There does not exist an administered shot
+            - the shot belongs to the vaccine group "VACCINE_GROUP_CONCEPT.COVID_19"
+            - the vaccine administered is not "VACCINE_CVX_313"
+            - the administration date of the shot is > $dtAdministrationDatePreviousShot
+            - the administration date of the shot is < $dtAdministrationDateCurrentShot
+            - that has already been evaluated
+            - the shot is not ignored
     then
         // no action; child rules do time comparison
         Record that this dose rule was Processed for the TargetDose $currentShot
@@ -164,6 +173,13 @@ rule "COVID-19(Aug2025 2-64yrs/65+ Series Abstract): If prior shot is CVX 313 an
             - the shot is not ignored
             - the vaccine administered is "VACCINE_CVX_313"
             - make note of the date this shot was administered as $dtAdministrationDatePreviousShot
+        There does not exist an administered shot
+            - the shot belongs to the vaccine group "VACCINE_GROUP_CONCEPT.COVID_19"
+            - the vaccine administered is "VACCINE_CVX_313"
+            - the administration date of the shot is > $dtAdministrationDatePreviousShot
+            - the administration date of the shot is < $dtAdministrationDateCurrentShot
+            - that has already been evaluated
+            - the shot is not ignored
     then
         // no action; child rules do time comparison
         Record that this dose rule was Processed for the TargetDose $currentShot
@@ -248,7 +264,6 @@ rule "COVID-19(Aug2025): Switch from 1-Dose 2-64yrs series to 2-Dose 65+ series 
 	ruleflow-group "HistoryEvaluation^postEvaluationCheck^COVID_19_AUG_2025_SEASON"
 	when
 		The Patient information $oEvaluatedPerson must be known to complete writing this rule
-			- make note of the Patient's birthdate as $dtBirthDate
 			- make note of the date as $dtDateAtAge65y when the patient is "65y" of age
 		There is an administered shot $firstDose
 			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.COVID_19" and the Series with name "SUPPORTED_SERIES.COVID_19_AUG_2025_2_Y_TO_64_Y_SERIES"

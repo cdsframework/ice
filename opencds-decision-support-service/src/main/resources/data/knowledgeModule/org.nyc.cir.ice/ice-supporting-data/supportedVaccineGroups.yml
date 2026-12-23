@@ -1,6 +1,6 @@
 cds-engine:
   knowledge-base-definition-map:
-    '[https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0]':
+    '[https://terminology.cdsframework.org/PlanDefinition/ice-forecast]':
       code-systems:
         VACCINE_GROUP_CONCEPT:
           name: VACCINE_GROUP_CONCEPT
@@ -821,4 +821,32 @@ cds-engine:
                   valueCoding:
                     code: AAFP
                     display: American Academy of Family Physicians
+                    system: 2.16.840.1.113883.3.795.12.100.12
+            - code: RABIES
+              display: Rabies Vaccine Group
+              property:
+                - code: conceptMapping
+                  valueCoding:
+                    code: VACCINE_GROUP_CONCEPT_RABIES
+                    display: Immunization Evaluation (Rabies Vaccine Group)
+                - code: outboundCode
+                  valueCoding:
+                    code: '903'
+                    display: Rabies Vaccine Group
+                    system: 2.16.840.1.113883.3.795.12.100.1
+                - code: priority
+                  valueInteger: 0
+                - code: routine
+                  valueBoolean: false
+                - code: diseaseImmunity
+                  valueCoding:
+                    code: RABIES
+                    display: Rabies
+                    system: 2.16.840.1.113883.3.795.12.1.1
+                - code: vaccineGroupRulesUrl
+                  valueString: https://cdsframework.atlassian.net/wiki/spaces/ICE/pages/4535975941/Rabies-Vaccine-Group-Non-Routine
+                - code: scheduleAuthority
+                  valueCoding:
+                    code: ACIP_CDC
+                    display: Advisory Committee on Immunization Practices / Centers for Disease Control and Prevention
                     system: 2.16.840.1.113883.3.795.12.100.12

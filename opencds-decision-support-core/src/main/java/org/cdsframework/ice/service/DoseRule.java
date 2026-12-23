@@ -28,25 +28,28 @@ package org.cdsframework.ice.service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.cdsframework.ice.util.TimePeriod;
 import org.kie.api.definition.type.ClassReactive;
-import org.springframework.util.ObjectUtils;
 
+import lombok.Builder;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * The DoseRule contains the preferable, allowable, ages and intervals. Intervals expressed here are currently from this dose to the next (dosenumber+1) dose. This model be
- * extended to permit expressing intervals from any dose number to any other dose number in a future release. In the meantime, a custom rule will need to be written if this
- * capability is needed.
+ * The DoseRule contains the preferable, allowable, ages, and intervals.
  */
 @Slf4j
 @Getter
@@ -55,6 +58,24 @@ import lombok.extern.slf4j.Slf4j;
 @ClassReactive
 public class DoseRule
 {
+    @Builder(toBuilder = true)
+    @Getter
+    @Setter
+    @ToString
+    public static class DoseRuleInterval
+    {
+        private final int fromDoseNumber;
+        private final int toDoseNumber;
+
+        /**
+         * absoluteMinimumInterval the absolute minimum interval is usually the minimum interval - grace period.
+         */
+        private TimePeriod absoluteMinimumInterval;
+        private TimePeriod minimumInterval;
+        private TimePeriod earliestRecommendedInterval;
+        private TimePeriod latestRecommendedInterval;
+    }
+
     /**
      * Construct deep copy of DoseRule Object and return newly created object which is encompassed by the same series as the DoseRule passed in to this method.
      */
@@ -63,62 +84,71 @@ public class DoseRule
         if (pDR == null)
             return null;
 
-        final DoseRule lDR = new DoseRule();
-        lDR.doseNumber = pDR.doseNumber;
-        lDR.encompassingSeriesRules = pDR.encompassingSeriesRules;
-        lDR.absoluteMinimumAge = TimePeriod.constructDeepCopyOfTimePeriodObject(pDR.absoluteMinimumAge);
-        lDR.minimumAge = TimePeriod.constructDeepCopyOfTimePeriodObject(pDR.minimumAge);
-        lDR.maximumAge = TimePeriod.constructDeepCopyOfTimePeriodObject(pDR.maximumAge);
-        lDR.earliestRecommendedAge = TimePeriod.constructDeepCopyOfTimePeriodObject(pDR.earliestRecommendedAge);
-        lDR.latestRecommendedAge = TimePeriod.constructDeepCopyOfTimePeriodObject(pDR.latestRecommendedAge);
-        lDR.absoluteMinimumInterval = TimePeriod.constructDeepCopyOfTimePeriodObject(pDR.absoluteMinimumInterval);
-        lDR.minimumInterval = TimePeriod.constructDeepCopyOfTimePeriodObject(pDR.minimumInterval);
-        lDR.earliestRecommendedInterval = TimePeriod.constructDeepCopyOfTimePeriodObject(pDR.earliestRecommendedInterval);
-        lDR.latestRecommendedInterval = TimePeriod.constructDeepCopyOfTimePeriodObject(pDR.latestRecommendedInterval);
+        return new DoseRule(pDR);
+    }
 
-        lDR.setPreferableVaccines(pDR.getPreferableVaccines().stream().map(Vaccine::constructDeepCopyOfVaccineObject).toList());
+    private static TimePeriod getSingleInterval(final List<TimePeriod> intervals)
+    {
+        if (intervals.stream().map(TimePeriod::getTimePeriodStringRepresentation).distinct().count() > 1)
+            throw new IllegalStateException("Conflicting intervals for the same dose pair; use the plural interval API");
 
-        lDR.setAllowableVaccines(pDR.getAllowableVaccines().stream().map(Vaccine::constructDeepCopyOfVaccineObject).toList());
-
-        lDR.setAllowableVaccineMinimumAges(pDR.allowableVaccineMinimumAges.entrySet()
-                .stream()
-                .collect(Collectors.toMap(entry -> VaccineComponent.constructDeepCopyOfVaccineComponentObject(entry.getKey()),
-                        entry -> TimePeriod.constructDeepCopyOfTimePeriodObject(entry.getValue()))));
-
-        lDR.setAllowableVaccineMaximumAges(pDR.allowableVaccineMaximumAges.entrySet()
-                .stream()
-                .collect(Collectors.toMap(entry -> VaccineComponent.constructDeepCopyOfVaccineComponentObject(entry.getKey()),
-                        entry -> TimePeriod.constructDeepCopyOfTimePeriodObject(entry.getValue()))));
-
-        return lDR;
+        return intervals.isEmpty() ? null : intervals.getFirst();
     }
 
     @EqualsAndHashCode.Include
-    private String uniqueId;
+    private final String uniqueId = ICELogicHelper.generateUniqueString();
+
+    private final List<DoseRuleInterval> doseRuleIntervals;
+
+    private final Set<Vaccine> preferableVaccines;
+
+    private final Set<Vaccine> allowableVaccines;
+
+    private final SeriesRules encompassingSeriesRules;
+
+    private final Map<VaccineComponent, TimePeriod> allowableVaccineMinimumAges;
+
+    private final Map<VaccineComponent, TimePeriod> allowableVaccineMaximumAges;
+
     private int doseNumber;
+
     private TimePeriod absoluteMinimumAge;                // absolute minimum age is usually the minimum age - grace period
+
     private TimePeriod minimumAge;
+
     private TimePeriod maximumAge;
+
     private TimePeriod earliestRecommendedAge;
+
     private TimePeriod latestRecommendedAge;
-    private TimePeriod absoluteMinimumInterval;
-    // absolute minimum interval is usually the minimum interval - grace period.
-    private TimePeriod minimumInterval;
-    private TimePeriod earliestRecommendedInterval;
-    private TimePeriod latestRecommendedInterval;
-    private List<Vaccine> preferableVaccines;
-    private List<Vaccine> allowableVaccines;
-    private SeriesRules encompassingSeriesRules;
-    private Map<VaccineComponent, TimePeriod> allowableVaccineMinimumAges;
-    private Map<VaccineComponent, TimePeriod> allowableVaccineMaximumAges;
+
+    @Builder
+    private DoseRule(final List<DoseRuleInterval> doseRuleIntervals, final Set<Vaccine> preferableVaccines,
+            final Set<Vaccine> allowableVaccines, final SeriesRules encompassingSeriesRules,
+            final Map<VaccineComponent, TimePeriod> allowableVaccineMinimumAges,
+            final Map<VaccineComponent, TimePeriod> allowableVaccineMaximumAges, final int doseNumber,
+            final TimePeriod absoluteMinimumAge, final TimePeriod minimumAge, final TimePeriod maximumAge,
+            final TimePeriod earliestRecommendedAge, final TimePeriod latestRecommendedAge)
+    {
+        this.doseRuleIntervals = new ArrayList<>(Objects.requireNonNullElse(doseRuleIntervals, List.of()));
+        this.preferableVaccines = new HashSet<>(Objects.requireNonNullElse(preferableVaccines, Set.of()));
+        this.allowableVaccines = new HashSet<>(Objects.requireNonNullElse(allowableVaccines, Set.of()));
+        this.encompassingSeriesRules = encompassingSeriesRules;
+        this.allowableVaccineMinimumAges = new HashMap<>(Objects.requireNonNullElse(allowableVaccineMinimumAges, Map.of()));
+        this.allowableVaccineMaximumAges = new HashMap<>(Objects.requireNonNullElse(allowableVaccineMaximumAges, Map.of()));
+        this.doseNumber = doseNumber;
+        this.absoluteMinimumAge = absoluteMinimumAge;
+        this.minimumAge = minimumAge;
+        this.maximumAge = maximumAge;
+        this.earliestRecommendedAge = earliestRecommendedAge;
+        this.latestRecommendedAge = latestRecommendedAge;
+    }
 
     /**
      * Creates a dose level rule that is at the vaccine group level
      */
     public DoseRule(final SeriesRules pEncompassingSeriesRules)
     {
-        this();
-
         final String _METHODNAME = "DoseRule(): ";
 
         if (pEncompassingSeriesRules == null)
@@ -128,45 +158,54 @@ public class DoseRule
             throw new ICECoreError(lErrStr);
         }
 
-        uniqueId = ICELogicHelper.generateUniqueString();
-        encompassingSeriesRules = pEncompassingSeriesRules;
-        preferableVaccines = new ArrayList<>();
-        allowableVaccines = new ArrayList<>();
-        allowableVaccineMinimumAges = new HashMap<>();
-        allowableVaccineMaximumAges = new HashMap<>();
+        this.encompassingSeriesRules = pEncompassingSeriesRules;
+        this.doseRuleIntervals = new ArrayList<>();
+        this.preferableVaccines = new HashSet<>();
+        this.allowableVaccines = new HashSet<>();
+        this.allowableVaccineMinimumAges = new HashMap<>();
+        this.allowableVaccineMaximumAges = new HashMap<>();
+    }
+
+    private DoseRule(final DoseRule pDR)
+    {
+        this.doseNumber = pDR.doseNumber;
+        this.encompassingSeriesRules = pDR.encompassingSeriesRules;
+        this.absoluteMinimumAge = pDR.absoluteMinimumAge;
+        this.minimumAge = pDR.minimumAge;
+        this.maximumAge = pDR.maximumAge;
+        this.earliestRecommendedAge = pDR.earliestRecommendedAge;
+        this.latestRecommendedAge = pDR.latestRecommendedAge;
+        this.doseRuleIntervals = pDR.doseRuleIntervals.stream()
+                .map(doseRuleInterval -> doseRuleInterval.toBuilder().build())
+                .collect(Collectors.toList());
+        this.preferableVaccines =
+                pDR.getPreferableVaccines().stream().map(Vaccine::constructDeepCopyOfVaccineObject).collect(Collectors.toSet());
+        this.allowableVaccines =
+                pDR.getAllowableVaccines().stream().map(Vaccine::constructDeepCopyOfVaccineObject).collect(Collectors.toSet());
+        this.allowableVaccineMinimumAges = pDR.allowableVaccineMinimumAges.entrySet()
+                .stream()
+                .collect(Collectors.toMap(entry -> VaccineComponent.constructDeepCopyOfVaccineComponentObject(entry.getKey()),
+                        Map.Entry::getValue));
+        this.allowableVaccineMaximumAges = pDR.allowableVaccineMaximumAges.entrySet()
+                .stream()
+                .collect(Collectors.toMap(entry -> VaccineComponent.constructDeepCopyOfVaccineComponentObject(entry.getKey()),
+                        Map.Entry::getValue));
     }
 
     /**
-     * Creates a dose level rule that is specific to a vaccine
+     * Relocate this rule's outgoing intervals with its dose number, preserving the gaps between doses.
      */
-    public DoseRule(final List<Vaccine> preferableComponentVaccines, final List<Vaccine> allowableComponentVaccines)
+    public void setDoseNumber(final int doseNumber)
     {
-        // String _METHODNAME = "Dose(List<Vaccine>, List<Vaccine>): ";
+        if (this.doseNumber == doseNumber)
+            return;
 
-        setPreferableVaccines(preferableComponentVaccines);
-        setAllowableVaccines(allowableComponentVaccines);
-    }
-
-    private DoseRule()
-    {
-        uniqueId = ICELogicHelper.generateUniqueString();
-        preferableVaccines = new ArrayList<>();
-        allowableVaccines = new ArrayList<>();
-        allowableVaccineMinimumAges = new HashMap<>();
-        allowableVaccineMaximumAges = new HashMap<>();
-    }
-
-    /**
-     * Sets the preferable vaccines for this dose rule. If the vaccines supplied is null, preferable vaccines is set to the empty set
-     */
-    public void setPreferableVaccines(final List<Vaccine> vaccines)
-    {
-        this.preferableVaccines = new ArrayList<>();
-        if (vaccines != null)
-        {
-            for (final Vaccine pV : vaccines)
-                addPreferableVaccine(pV);
-        }
+        final int doseNumberOffset = doseNumber - this.doseNumber;
+        doseRuleIntervals.replaceAll(interval -> interval.getFromDoseNumber() == this.doseNumber ? interval.toBuilder()
+                .fromDoseNumber(doseNumber)
+                .toDoseNumber(interval.getToDoseNumber() + doseNumberOffset)
+                .build() : interval);
+        this.doseNumber = doseNumber;
     }
 
     public TimePeriod getAllowableVaccineMinimumAge(final VaccineComponent pVaccineComponent)
@@ -183,78 +222,6 @@ public class DoseRule
             return null;
 
         return allowableVaccineMaximumAges.get(pVaccineComponent);
-    }
-
-    public void setAllowableMinimumAgesForVaccines(final Map<VaccineComponent, TimePeriod> pAllowableVaccineMinimumAges)
-    {
-        if (ObjectUtils.isEmpty(pAllowableVaccineMinimumAges))
-            return;
-
-        this.allowableVaccineMinimumAges.putAll(pAllowableVaccineMinimumAges);
-    }
-
-    public void setAllowableMaximumAgesForVaccines(final Map<VaccineComponent, TimePeriod> pAllowableVaccineMaximumAges)
-    {
-        if (ObjectUtils.isEmpty(pAllowableVaccineMaximumAges))
-            return;
-
-        this.allowableVaccineMaximumAges.putAll(pAllowableVaccineMaximumAges);
-    }
-
-    public void allPreferableVaccines(final List<Vaccine> pVaccines)
-    {
-        if (pVaccines == null)
-            return;
-
-        for (final Vaccine lV : pVaccines)
-            addPreferableVaccine(lV);
-    }
-
-    public void addAllowableVaccines(final List<Vaccine> pVaccines)
-    {
-        if (pVaccines == null)
-            return;
-
-        for (final Vaccine lV : pVaccines)
-            addAllowableVaccine(lV);
-    }
-
-    public void addPreferableVaccine(final Vaccine v)
-    {
-        if (v == null)
-            return;
-
-        if (this.preferableVaccines == null)
-            setPreferableVaccines(null);
-
-        if (!this.preferableVaccines.contains(v))
-            this.preferableVaccines.add(v);
-    }
-
-    /**
-     * Sets the allowable vaccines for this dose rule. If the vaccines supplied is null, preferable vaccines is set to the empty set
-     */
-    public void setAllowableVaccines(final List<Vaccine> vaccines)
-    {
-        this.allowableVaccines = new ArrayList<>();
-
-        if (vaccines != null)
-        {
-            for (final Vaccine pV : vaccines)
-                addAllowableVaccine(pV);
-        }
-    }
-
-    public void addAllowableVaccine(final Vaccine v)
-    {
-        if (v == null)
-            return;
-
-        if (this.allowableVaccines == null)
-            setAllowableVaccines(null);
-
-        if (!this.allowableVaccines.contains(v))
-            this.allowableVaccines.add(v);
     }
 
     public List<Vaccine> getAllPermittedVaccines()
@@ -276,13 +243,165 @@ public class DoseRule
         this.maximumAge = maximumAge;
     }
 
+    public void setDoseRuleIntervals(final List<DoseRuleInterval> intervals)
+    {
+        final List<DoseRuleInterval> replacement = intervals == null ? List.of() : new ArrayList<>(intervals);
+        this.doseRuleIntervals.clear();
+        this.doseRuleIntervals.addAll(replacement);
+    }
+
+    public TimePeriod getAbsoluteMinimumInterval()
+    {
+        return getAbsoluteMinimumInterval(this.doseNumber + 1);
+    }
+
+    public void setAbsoluteMinimumInterval(final TimePeriod absoluteMinimumInterval)
+    {
+        modifyInterval(this.doseNumber + 1, dri -> dri.setAbsoluteMinimumInterval(absoluteMinimumInterval));
+    }
+
+    public TimePeriod getAbsoluteMinimumInterval(final int toDoseNumber)
+    {
+        return getSingleInterval(getAbsoluteMinimumIntervals(this.doseNumber, toDoseNumber));
+    }
+
+    /**
+     * Return the absolute minimum interval for the specified dose pair.
+     *
+     * @param fromDoseNumber dose number from which the interval is measured
+     * @param toDoseNumber   dose number to which the interval is measured
+     * @return the absolute minimum interval for the pair, or null if none is configured
+     */
+    public TimePeriod getAbsoluteMinimumInterval(final int fromDoseNumber, final int toDoseNumber)
+    {
+        return getSingleInterval(getAbsoluteMinimumIntervals(fromDoseNumber, toDoseNumber));
+    }
+
+    public List<TimePeriod> getAbsoluteMinimumIntervals(final int fromDoseNumber, final int toDoseNumber)
+    {
+        return getIntervalValues(fromDoseNumber, toDoseNumber, DoseRuleInterval::getAbsoluteMinimumInterval);
+    }
+
+    public TimePeriod getMinimumInterval()
+    {
+        return getMinimumInterval(this.doseNumber + 1);
+    }
+
+    public void setMinimumInterval(final TimePeriod minimumInterval)
+    {
+        modifyInterval(this.doseNumber + 1, dri -> dri.setMinimumInterval(minimumInterval));
+    }
+
+    public TimePeriod getMinimumInterval(final int toDoseNumber)
+    {
+        return getSingleInterval(getMinimumIntervals(this.doseNumber, toDoseNumber));
+    }
+
+    public TimePeriod getMinimumInterval(final int fromDoseNumber, final int toDoseNumber)
+    {
+        return getSingleInterval(getMinimumIntervals(fromDoseNumber, toDoseNumber));
+    }
+
+    public List<TimePeriod> getMinimumIntervals(final int fromDoseNumber, final int toDoseNumber)
+    {
+        return getIntervalValues(fromDoseNumber, toDoseNumber, DoseRuleInterval::getMinimumInterval);
+    }
+
+    public TimePeriod getEarliestRecommendedInterval()
+    {
+        return getEarliestRecommendedInterval(this.doseNumber + 1);
+    }
+
+    public void setEarliestRecommendedInterval(final TimePeriod earliestRecommendedInterval)
+    {
+        modifyInterval(this.doseNumber + 1, dri -> dri.setEarliestRecommendedInterval(earliestRecommendedInterval));
+    }
+
+    public TimePeriod getEarliestRecommendedInterval(final int toDoseNumber)
+    {
+        return getSingleInterval(getEarliestRecommendedIntervals(this.doseNumber, toDoseNumber));
+    }
+
+    public TimePeriod getEarliestRecommendedInterval(final int fromDoseNumber, final int toDoseNumber)
+    {
+        return getSingleInterval(getEarliestRecommendedIntervals(fromDoseNumber, toDoseNumber));
+    }
+
+    public List<TimePeriod> getEarliestRecommendedIntervals(final int fromDoseNumber, final int toDoseNumber)
+    {
+        return getIntervalValues(fromDoseNumber, toDoseNumber, DoseRuleInterval::getEarliestRecommendedInterval);
+    }
+
+    public TimePeriod getLatestRecommendedInterval()
+    {
+        return getLatestRecommendedInterval(this.doseNumber + 1);
+    }
+
+    public void setLatestRecommendedInterval(final TimePeriod latestRecommendedInterval)
+    {
+        modifyInterval(this.doseNumber + 1, dri -> dri.setLatestRecommendedInterval(latestRecommendedInterval));
+    }
+
+    public TimePeriod getLatestRecommendedInterval(final int toDoseNumber)
+    {
+        return getSingleInterval(getLatestRecommendedIntervals(this.doseNumber, toDoseNumber));
+    }
+
+    public TimePeriod getLatestRecommendedInterval(final int fromDoseNumber, final int toDoseNumber)
+    {
+        return getSingleInterval(getLatestRecommendedIntervals(fromDoseNumber, toDoseNumber));
+    }
+
+    public List<TimePeriod> getLatestRecommendedIntervals(final int fromDoseNumber, final int toDoseNumber)
+    {
+        return getIntervalValues(fromDoseNumber, toDoseNumber, DoseRuleInterval::getLatestRecommendedInterval);
+    }
+
+    public void setLatestRecommendedInterval(final int fromDoseNumber, final int toDoseNumber,
+            final TimePeriod latestRecommendedInterval)
+    {
+        modifyInterval(fromDoseNumber, toDoseNumber, interval -> interval.setLatestRecommendedInterval(latestRecommendedInterval));
+    }
+
+    private Stream<DoseRuleInterval> getIntervals(final int fromDoseNumber, final int toDoseNumber)
+    {
+        return doseRuleIntervals.stream().filter(dri -> dri.fromDoseNumber == fromDoseNumber && dri.toDoseNumber == toDoseNumber);
+    }
+
+    private List<TimePeriod> getIntervalValues(final int fromDoseNumber, final int toDoseNumber,
+            final Function<DoseRuleInterval, TimePeriod> intervalSelector)
+    {
+        return getIntervals(fromDoseNumber, toDoseNumber).map(intervalSelector).filter(Objects::nonNull).toList();
+    }
+
+    private void modifyInterval(final int toDoseNumber, final Consumer<DoseRuleInterval> modifier)
+    {
+        modifyInterval(doseNumber, toDoseNumber, modifier);
+    }
+
+    private void modifyInterval(final int fromDoseNumber, final int toDoseNumber, final Consumer<DoseRuleInterval> modifier)
+    {
+        final List<DoseRuleInterval> intervals = getIntervals(fromDoseNumber, toDoseNumber).toList();
+        if (intervals.isEmpty())
+        {
+            final DoseRuleInterval doseRuleInterval =
+                    DoseRuleInterval.builder().fromDoseNumber(fromDoseNumber).toDoseNumber(toDoseNumber).build();
+            modifier.accept(doseRuleInterval);
+            doseRuleIntervals.add(doseRuleInterval);
+        }
+        else
+        {
+            intervals.forEach(modifier);
+        }
+    }
+
     @Override
     public String toString()
     {
         final StringBuilder toString = new StringBuilder(
-                "DoseRule [doseNumber=%d; absoluteMinimumAge=%s; minimumAge=%s; maximumAge=%s; earliestRecommendedAge=%s; latestRecommendedAge=%s; absoluteMinimumInterval=%s; minimumInterval=%s; earliestRecommendedInterval=%s; latestRecommendedInterval=%s".formatted(
+                "DoseRule [doseNumber=%d; absoluteMinimumAge=%s; minimumAge=%s; maximumAge=%s; earliestRecommendedAge=%s; latestRecommendedAge=%s; intervals=%s;".formatted(
                         doseNumber, absoluteMinimumAge, minimumAge, maximumAge, earliestRecommendedAge, latestRecommendedAge,
-                        absoluteMinimumInterval, minimumInterval, earliestRecommendedInterval, latestRecommendedInterval));
+                        doseRuleIntervals));
 
         toString.append("\npreferableVaccines [[ ");
 

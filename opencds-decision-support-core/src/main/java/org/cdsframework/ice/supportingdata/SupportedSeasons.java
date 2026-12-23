@@ -26,17 +26,21 @@
 
 package org.cdsframework.ice.supportingdata;
 
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.MonthDay;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
+import java.util.function.BinaryOperator;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -58,18 +62,178 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
-@Getter
 public class SupportedSeasons implements SupportingData
 {
+    private enum AnnualSeasonPattern
+    {
+        RSV("RSV([0-9]{4})([0-9]{4})SEASON"),
+        INFLUENZA("([0-9]{4})([0-9]{4})INFLUENZASEASON");
+
+        private static AnnualSeasonPattern forVaccineGroup(final String vaccineGroup)
+        {
+            return switch (vaccineGroup)
+            {
+                case "VACCINE_GROUP_CONCEPT.RSV" -> RSV;
+                case "VACCINE_GROUP_CONCEPT.INFLUENZA" -> INFLUENZA;
+                default -> null;
+            };
+        }
+
+        private final Pattern identifier;
+
+        AnnualSeasonPattern(final String identifier)
+        {
+            this.identifier = Pattern.compile(identifier);
+        }
+
+        private void validateTemplate(final Season season)
+        {
+            final String prefix = ICEConceptType.SEASON.getIceConceptTypeValue() + ".";
+            final String code = season.getSeasonName().substring(prefix.length());
+            final Matcher matcher = identifier.matcher(code.replace("_", ""));
+            // Generated names advance the contiguous year pair, so a name that separates the years cannot be advanced.
+            if (!matcher.matches() || Integer.parseInt(matcher.group(1)) != season.getSeasonStartYear()
+                    || Integer.parseInt(matcher.group(2)) != season.getSeasonEndYear()
+                    || season.getSeasonEndYear() != season.getSeasonStartYear() + 1 || !code.contains(
+                    yearPair(season.getSeasonStartYear(), season.getSeasonEndYear(), "")))
+                throw new InconsistentConfigurationException(
+                        "Cannot infer annual seasons from '%s': identifier must contain consecutive years written as YYYYYYYY".formatted(
+                                season.getSeasonName()));
+        }
+    }
+
+    public static final int MAXIMUM_IMPLICIT_SEASON_END_YEAR = 2100;
+
+    public static boolean supportsImplicitSeasons(final String vaccineGroup)
+    {
+        return AnnualSeasonPattern.forVaccineGroup(vaccineGroup) != null;
+    }
+
+    /**
+     * Returns true when the supplied season is the final implicit season that can be generated and the date falls after both
+     * that season and its off-season. No season can be determined for such a date.
+     */
+    public static boolean dateFollowsFinalImplicitSeason(final Season season, final LocalDate date)
+    {
+        return season != null && date != null && !season.isDefaultSeason() && supportsImplicitSeasons(season.getVaccineGroup())
+                && season.getSeasonEndYear() >= MAXIMUM_IMPLICIT_SEASON_END_YEAR && date.isAfter(
+                season.getFullySpecifiedSeasonStartDate()) && !season.dateIsApplicableToSeason(date);
+    }
+
+    /**
+     * Select the contiguous absolute seasons an evaluation needs: from the season in effect on the earliest date (the season
+     * itself or the off-season after it) through the season after the one in effect on the latest date, which next-season
+     * forecasts use. A date before the first season selects from the first season; a date after the last season selects
+     * through the last season.
+     */
+    private static List<Season> selectSeasonsCoveringDates(final List<Season> seasons, final Collection<LocalDate> dates)
+    {
+        final List<Season> absoluteSeasons = seasons.stream()
+                .filter(Predicate.not(Season::isDefaultSeason))
+                .sorted(Comparator.comparing(Season::getFullySpecifiedSeasonStartDate))
+                .toList();
+        if (absoluteSeasons.isEmpty())
+            return absoluteSeasons;
+
+        int first = absoluteSeasons.size() - 1;
+        int last = 0;
+        for (final LocalDate date : dates)
+        {
+            int index = 0;
+            while (index + 1 < absoluteSeasons.size() && !absoluteSeasons.get(index + 1)
+                    .getFullySpecifiedSeasonStartDate()
+                    .isAfter(date))
+                index++;
+            first = Math.min(first, index);
+            last = Math.max(last, index);
+        }
+        return absoluteSeasons.subList(first, Math.min(last + 2, absoluteSeasons.size()));
+    }
+
+    private static Season copySeasonIntoYear(final Season template, final int endYear)
+    {
+        final int years = endYear - template.getSeasonEndYear();
+        final Season season = Season.constructDeepCopyOfSeasonObject(template);
+        try
+        {
+            season.setSeasonStartDate(LocalDate.of(template.getSeasonStartYear() + years, template.getSeasonStartMonth(),
+                    template.getSeasonStartDay()));
+            season.setSeasonEndDate(LocalDate.of(endYear, template.getSeasonEndMonth(), template.getSeasonEndDay()));
+            final LocalDate recommendationStart = template.getSeasonRecommendationStartDate();
+            if (recommendationStart != null)
+                season.setSeasonRecommendationStartDate(
+                        LocalDate.of(recommendationStart.getYear() + years, recommendationStart.getMonth(),
+                                recommendationStart.getDayOfMonth()));
+        }
+        catch (final DateTimeException exception)
+        {
+            throw new InconsistentConfigurationException(
+                    "Cannot infer dates for season ending in %d from '%s': %s".formatted(endYear, template.getSeasonName(),
+                            exception.getMessage()));
+        }
+        season.setSeasonName(advanceSeasonYears(template.getSeasonName(), template, season));
+        return season;
+    }
+
+    private static String advanceSeasonYears(final String value, final Season template, final Season season)
+    {
+        if (value == null)
+            return null;
+
+        final int templateStart = template.getSeasonStartYear();
+        final int templateEnd = template.getSeasonEndYear();
+        final int seasonStart = season.getSeasonStartYear();
+        final int seasonEnd = season.getSeasonEndYear();
+        return value.replace(yearPair(templateStart, templateEnd, ""), yearPair(seasonStart, seasonEnd, ""))
+                .replace(yearPair(templateStart, templateEnd, "-"), yearPair(seasonStart, seasonEnd, "-"));
+    }
+
+    // Locale.ROOT keeps the digits ASCII regardless of the server locale.
+    private static String yearPair(final int startYear, final int endYear, final String separator)
+    {
+        return String.format(Locale.ROOT, "%04d%s%04d", startYear, separator, endYear);
+    }
+
+    private static void validateSeasonRecommendationStartDate(final Season season) throws InconsistentConfigurationException
+    {
+        final LocalDate recommendationStartDate = season.getSeasonRecommendationStartDate();
+        if (recommendationStartDate == null)
+            return;
+
+        if (season.isDefaultSeason())
+            throw new InconsistentConfigurationException(
+                    "Recommendation start date is not permitted for default season: %s".formatted(season.getSeasonName()));
+
+        final LocalDate seasonStartDate = season.getFullySpecifiedSeasonStartDate();
+        final LocalDate seasonEndDate = season.getFullySpecifiedSeasonEndDate();
+        if (recommendationStartDate.isBefore(seasonStartDate) || recommendationStartDate.isAfter(seasonEndDate))
+            throw new InconsistentConfigurationException(
+                    "Recommendation start date for season '%s' must be between %s and %s inclusive: %s".formatted(
+                            season.getSeasonName(), seasonStartDate, seasonEndDate, recommendationStartDate));
+    }
+
+    @Getter
     private final SupportedCdsLists supportedCdsLists;
+
+    @Getter
     private final Map<String, LocallyCodedSeasonItem> cdsListItemNameToSeasonItem;
     // cdsListItemName (cdsListCode.cdsListItemKey) to LocallyCodedSeasonItem
+
+    @Getter
     private final Map<LocallyCodedVaccineGroupItem, List<Season>> vaccineGroupItemToSeasons;
     // Internal tracking structure: List of Seasons supported for each vaccine group
+
+    @Getter
     private final Map<String, LocallyCodedSeriesItem> cdsListItemNameToSeriesItem;
 
+    @Getter
     private final SupportedVaccineGroups supportedVaccineGroups;
     // Supporting vaccine groups from which this season data is built
+
+    // Unmodified source seasons, shared read-only with evaluation copies
+    private final Map<String, Season> explicitSeasonTemplates;
+
+    @Getter
     private boolean isSupportingDataConsistent;
 
     protected SupportedSeasons(final ICESupportingDataConfiguration isdc) throws IllegalArgumentException
@@ -101,7 +265,32 @@ public class SupportedSeasons implements SupportingData
         this.cdsListItemNameToSeriesItem = new HashMap<>();
         this.cdsListItemNameToSeasonItem = new HashMap<>();
         this.vaccineGroupItemToSeasons = new HashMap<>();
+        this.explicitSeasonTemplates = new HashMap<>();
         this.isSupportingDataConsistent = true;
+    }
+
+    private SupportedSeasons(final SupportedSeasons source, final Map<LocallyCodedVaccineGroupItem, List<Season>> selectedSeasons)
+    {
+        supportedCdsLists = source.supportedCdsLists;
+        supportedVaccineGroups = source.supportedVaccineGroups;
+        cdsListItemNameToSeriesItem = new HashMap<>(source.cdsListItemNameToSeriesItem);
+        cdsListItemNameToSeasonItem = new HashMap<>();
+        vaccineGroupItemToSeasons = new HashMap<>();
+        selectedSeasons.forEach((group, seasons) ->
+        {
+            final List<Season> copies = new ArrayList<>();
+            for (final Season season : seasons)
+            {
+                final Season copy = Season.constructDeepCopyOfSeasonObject(season);
+                final LocallyCodedSeasonItem item = source.getSeasonItem(season.getSeasonName());
+                copies.add(copy);
+                cdsListItemNameToSeasonItem.put(copy.getSeasonName(), new LocallyCodedSeasonItem(copy.getSeasonName(),
+                        CdsConcept.constructDeepCopyOfCdsConceptObject(item.getCdsConcept()), copy));
+            }
+            vaccineGroupItemToSeasons.put(group, copies);
+        });
+        explicitSeasonTemplates = source.explicitSeasonTemplates;
+        isSupportingDataConsistent = source.isSupportingDataConsistent;
     }
 
     @Override
@@ -127,6 +316,17 @@ public class SupportedSeasons implements SupportingData
                 this.supportedCdsLists.getSupportedCdsConcepts().getCdsConceptsAssociatedWithICEConceptType(ICEConceptType.SEASON);
         if (lIceConceptEntry == null)
         {
+            // detect attempted overrides when no seasons are defined
+            try
+            {
+                OverrideIdentifiers.resolve(seasonOverrides, Set.of(), OverrideIdentifiers.Kind.SEASON);
+            }
+            catch (final InconsistentConfigurationException exception)
+            {
+                isSupportingDataConsistent = false;
+                throw exception;
+            }
+
             log.info(_METHODNAME + "No seasons found in supportedCdsLists");
             return;
         }
@@ -136,11 +336,17 @@ public class SupportedSeasons implements SupportingData
             final CdsConcept lPrimaryOpenCdsConcept = entry.getKey();
             final LocallyCodedCdsListItem locallyCodedCdsSeasonListItem = entry.getValue();
             final String lSeasonCode = locallyCodedCdsSeasonListItem.getCdsListItemName();
+            // Multiple concept mappings can reference the same source season.
+            if (cdsListItemNameToSeasonItem.containsKey(lSeasonCode))
+                continue;
 
             // Extract properties from the CdsListItem
             boolean lDefaultSeason = false;
             String lStartDateStr = null;
+            String recommendationStartDateValue = null;
             String lEndDateStr = null;
+            String outputStartDateValue = null;
+            String outputEndDateValue = null;
             String lDefaultStartMonthAndDayStr = null;
             String lDefaultStopMonthAndDayStr = null;
             String lVgCode = null;
@@ -154,7 +360,10 @@ public class SupportedSeasons implements SupportingData
                 {
                     case "defaultSeason" -> lDefaultSeason = Objects.requireNonNullElse(cp.valueBoolean(), false);
                     case "startDate" -> lStartDateStr = cp.valueString();
+                    case "recommendationStartDate" -> recommendationStartDateValue = cp.valueString();
                     case "endDate" -> lEndDateStr = cp.valueString();
+                    case "outputStartDate" -> outputStartDateValue = cp.valueString();
+                    case "outputEndDate" -> outputEndDateValue = cp.valueString();
                     case "defaultStartMonthAndDay" -> lDefaultStartMonthAndDayStr = cp.valueString();
                     case "defaultStopMonthAndDay" -> lDefaultStopMonthAndDayStr = cp.valueString();
                     case "vaccineGroup" ->
@@ -251,28 +460,215 @@ public class SupportedSeasons implements SupportingData
                         startDate.getYear(), endDate.getMonthValue(), endDate.getDayOfMonth(), endDate.getYear());
             }
 
-            if (seasonOverrides != null)
-                Optional.ofNullable(seasonOverrides.get(locallyCodedCdsSeasonListItem.getCdsListItemKey()))
-                        .ifPresent(seasonOverride -> applySeasonOverride(lS, seasonOverride));
+            Optional.ofNullable(recommendationStartDateValue).map(LocalDate::parse).ifPresent(lS::setSeasonRecommendationStartDate);
+            Optional.ofNullable(outputStartDateValue).map(LocalDate::parse).ifPresent(lS::setOutputStartDate);
+            Optional.ofNullable(outputEndDateValue).map(LocalDate::parse).ifPresent(lS::setOutputEndDate);
+            if (lS.getOutputStartDate() != null && lS.getOutputEndDate() != null && lS.getOutputEndDate()
+                    .isBefore(lS.getOutputStartDate()))
+            {
+                final String lErrStr = "Output end date precedes output start date for season: " + lSeasonCode;
+                log.warn("{}{}", _METHODNAME, lErrStr);
+                this.isSupportingDataConsistent = false;
+                throw new InconsistentConfigurationException(lErrStr);
+            }
 
             lSeasonsListForVG.add(lS);
             this.cdsListItemNameToSeasonItem.put(lSeasonCode, new LocallyCodedSeasonItem(lSeasonCode, lPrimaryOpenCdsConcept, lS));
             this.vaccineGroupItemToSeasons.put(lcvgi, lSeasonsListForVG);
+            explicitSeasonTemplates.put(lSeasonCode, Season.constructDeepCopyOfSeasonObject(lS));
         }
 
-        if (seasonOverrides != null)
+        try
         {
-            final Set<String> validSeasonKeys =
-                    lIceConceptEntry.values().stream().map(LocallyCodedCdsListItem::getCdsListItemKey).collect(Collectors.toSet());
+            materializeImplicitSeasons();
+            final String seasonPrefix = ICEConceptType.SEASON.getIceConceptTypeValue() + ".";
+            final Set<String> validSeasonKeys = cdsListItemNameToSeasonItem.keySet()
+                    .stream()
+                    .map(name -> name.substring(seasonPrefix.length()))
+                    .collect(Collectors.toSet());
+            final Map<String, IceProperties.SeasonOverride> resolvedOverrides =
+                    OverrideIdentifiers.resolve(seasonOverrides, validSeasonKeys, OverrideIdentifiers.Kind.SEASON);
+            resolvedOverrides.forEach(
+                    (code, override) -> applySeasonOverride(getSeasonItem(seasonPrefix + code).getSeason(), override));
+            validateEffectiveSeasons();
+        }
+        catch (final InconsistentConfigurationException exception)
+        {
+            isSupportingDataConsistent = false;
+            throw exception;
+        }
+    }
 
-            final Set<String> unknownSeasonOverrides = new TreeSet<>(seasonOverrides.keySet());
-            unknownSeasonOverrides.removeAll(validSeasonKeys);
-            if (!unknownSeasonOverrides.isEmpty())
+    /**
+     * Return the unmodified source seasons, including defaults, without generated seasons or configuration overrides.
+     */
+    public List<Season> getCopyOfExplicitlyDefinedSeasons()
+    {
+        return explicitSeasonTemplates.values().stream().map(Season::constructDeepCopyOfSeasonObject).toList();
+    }
+
+    /**
+     * Returns the effective start date of the first explicitly defined absolute season of each vaccine group that has one.
+     */
+    public Map<String, LocalDate> getFirstExplicitSeasonStartDates()
+    {
+        return vaccineGroupItemToSeasons.values()
+                .stream()
+                .flatMap(Collection::stream)
+                .filter(season -> !season.isDefaultSeason() && season.getImplicitSeasonTemplateName() == null)
+                .collect(Collectors.toMap(Season::getVaccineGroup, Season::getFullySpecifiedSeasonStartDate,
+                        BinaryOperator.minBy(Comparator.naturalOrder())));
+    }
+
+    /**
+     * Return a request-owned copy of the seasons an evaluation needs, omitting excluded vaccine groups. Annual seasonal vaccine
+     * groups keep their default seasons and the contiguous seasons covering the evaluation date and the administration dates
+     * recorded against that group, through the following season; other vaccine groups keep all of their seasons.
+     */
+    public SupportedSeasons copyForEvaluation(final LocalDate evaluationDate,
+            final Map<String, List<LocalDate>> administrationDatesByVaccineGroup, final Collection<String> exclusions)
+    {
+        final Map<LocallyCodedVaccineGroupItem, List<Season>> selectedSeasons = new HashMap<>();
+        vaccineGroupItemToSeasons.forEach((group, seasons) ->
+        {
+            final String vaccineGroup = group.getCdsItemName();
+            if (exclusions.contains(vaccineGroup))
+                return;
+            if (!supportsImplicitSeasons(vaccineGroup))
             {
-                final String lErrStr =
-                        "Season override key(s) do not reference existing seasons: " + String.join(", ", unknownSeasonOverrides);
-                log.error(_METHODNAME + "{}", lErrStr);
-                throw new InconsistentConfigurationException(lErrStr);
+                selectedSeasons.put(group, seasons);
+                return;
+            }
+
+            final List<LocalDate> dates = new ArrayList<>(administrationDatesByVaccineGroup.getOrDefault(vaccineGroup, List.of()));
+            dates.add(evaluationDate);
+            final List<Season> selected = new ArrayList<>(seasons.stream().filter(Season::isDefaultSeason).toList());
+            selected.addAll(selectSeasonsCoveringDates(seasons, dates));
+            selectedSeasons.put(group, selected);
+        });
+        return new SupportedSeasons(this, selectedSeasons);
+    }
+
+    public LocallyCodedSeasonItem getSeasonItemByCoding(final CD coding)
+    {
+        final LocallyCodedCdsListItem item = supportedCdsLists.getCdsListItem(coding);
+        if (item != null)
+            return getSeasonItem(item.getCdsListItemName());
+        final LocallyCodedSeasonItem implicit =
+                getSeasonItem("%s.%s".formatted(ICEConceptType.SEASON.getIceConceptTypeValue(), coding.getCode()));
+        if (implicit == null || implicit.getSeason().getImplicitSeasonTemplateName() == null || !Objects.equals(
+                coding.getCodeSystem(),
+                supportedCdsLists.getCdsListItem(implicit.getSeason().getImplicitSeasonTemplateName()).getCdsListCodeSystem()))
+            return null;
+        return implicit;
+    }
+
+    public List<Season> getSeasonsAssociatedWith(final Collection<Season> referencedSeasons)
+    {
+        final Set<String> names = referencedSeasons.stream().map(Season::getSeasonName).collect(Collectors.toSet());
+        return vaccineGroupItemToSeasons.values()
+                .stream()
+                .flatMap(Collection::stream)
+                .filter(season -> names.contains(season.getSeasonName()) || names.contains(season.getImplicitSeasonTemplateName()))
+                .map(Season::constructDeepCopyOfSeasonObject)
+                .toList();
+    }
+
+    public CD getSeasonCoding(final Season season)
+    {
+        final LocallyCodedCdsListItem existing = supportedCdsLists.getCdsListItem(season.getSeasonName());
+        if (existing != null)
+            return existing.getCdsListItemCD();
+        final LocallyCodedSeasonItem generated = getSeasonItem(season.getSeasonName());
+        if (generated == null || generated.getSeason().getImplicitSeasonTemplateName() == null)
+            return null;
+
+        final CD coding =
+                supportedCdsLists.getCdsListItem(generated.getSeason().getImplicitSeasonTemplateName()).getCdsListItemCD();
+        return CD.builder()
+                .codeSystem(coding.getCodeSystem())
+                .codeSystemName(coding.getCodeSystemName())
+                .code(season.getSeasonName().substring(ICEConceptType.SEASON.getIceConceptTypeValue().length() + 1))
+                .displayName(generated.getCdsConcept().getDisplayName())
+                .build();
+    }
+
+    // Generates every annual season after the first explicit season through the final supported season
+    private void materializeImplicitSeasons()
+    {
+        for (final Map.Entry<LocallyCodedVaccineGroupItem, List<Season>> entry : vaccineGroupItemToSeasons.entrySet())
+        {
+            final String vaccineGroup = entry.getKey().getCdsItemName();
+            final AnnualSeasonPattern pattern = AnnualSeasonPattern.forVaccineGroup(vaccineGroup);
+            if (pattern == null)
+                continue;
+
+            final List<Season> explicitSeasons = entry.getValue()
+                    .stream()
+                    .map(Season::getSeasonName)
+                    .filter(explicitSeasonTemplates::containsKey)
+                    .map(explicitSeasonTemplates::get)
+                    .filter(Predicate.not(Season::isDefaultSeason))
+                    .sorted(Comparator.comparing(Season::getFullySpecifiedSeasonStartDate))
+                    .toList();
+            if (explicitSeasons.isEmpty())
+                continue;
+
+            explicitSeasons.forEach(pattern::validateTemplate);
+            Season template = explicitSeasons.getFirst();
+            int nextExplicitIndex = 1;
+            for (int endYear = template.getSeasonEndYear() + 1; endYear <= MAXIMUM_IMPLICIT_SEASON_END_YEAR; endYear++)
+            {
+                if (nextExplicitIndex < explicitSeasons.size()
+                        && explicitSeasons.get(nextExplicitIndex).getSeasonEndYear() == endYear)
+                {
+                    template = explicitSeasons.get(nextExplicitIndex++);
+                    continue;
+                }
+
+                final Season implicitSeason = copySeasonIntoYear(template, endYear);
+                implicitSeason.setImplicitSeasonTemplateName(template.getSeasonName());
+                final LocallyCodedSeasonItem sourceItem = getSeasonItem(template.getSeasonName());
+                final CdsConcept concept = CdsConcept.constructDeepCopyOfCdsConceptObject(sourceItem.getCdsConcept());
+                concept.setOpenCdsConceptCode(advanceSeasonYears(concept.getOpenCdsConceptCode(), template, implicitSeason));
+                concept.setDisplayName(
+                        advanceSeasonYears(supportedCdsLists.getCdsListItem(template.getSeasonName()).getCdsListItemValue(),
+                                template, implicitSeason));
+                final String seasonName = implicitSeason.getSeasonName();
+                cdsListItemNameToSeasonItem.put(seasonName, new LocallyCodedSeasonItem(seasonName, concept, implicitSeason));
+                entry.getValue().add(implicitSeason);
+            }
+        }
+    }
+
+    private void validateEffectiveSeasons()
+    {
+        for (final List<Season> seasons : vaccineGroupItemToSeasons.values())
+        {
+            seasons.forEach(SupportedSeasons::validateSeasonRecommendationStartDate);
+            final List<Season> absoluteSeasons = seasons.stream()
+                    .filter(Predicate.not(Season::isDefaultSeason))
+                    .sorted(Comparator.comparing(Season::getFullySpecifiedSeasonStartDate))
+                    .toList();
+            Season previous = null;
+            for (final Season season : absoluteSeasons)
+            {
+                final LocalDate start = season.getFullySpecifiedSeasonStartDate();
+                final LocalDate end = season.getFullySpecifiedSeasonEndDate();
+                if (!explicitSeasonTemplates.containsKey(season.getSeasonName())
+                        && end.getYear() > MAXIMUM_IMPLICIT_SEASON_END_YEAR)
+                    throw new InconsistentConfigurationException(
+                            "Implicit season '%s' ends after the maximum season end year %d: %s".formatted(season.getSeasonName(),
+                                    MAXIMUM_IMPLICIT_SEASON_END_YEAR, end));
+                if (end.isBefore(start))
+                    throw new InconsistentConfigurationException(
+                            "Season '%s' ends before it starts: %s to %s".formatted(season.getSeasonName(), start, end));
+                if (previous != null && !start.isAfter(previous.getFullySpecifiedSeasonEndDate()))
+                    throw new InconsistentConfigurationException(
+                            "Overlapping seasons in vaccine group '%s': '%s' (%s to %s) and '%s' (%s to %s)".formatted(
+                                    season.getVaccineGroup(), previous.getSeasonName(), previous.getFullySpecifiedSeasonStartDate(),
+                                    previous.getFullySpecifiedSeasonEndDate(), season.getSeasonName(), start, end));
+                previous = season;
             }
         }
     }
@@ -335,6 +731,10 @@ public class SupportedSeasons implements SupportingData
             if (override.startDate() != null || override.endDate() != null)
                 throw new InconsistentConfigurationException(
                         "Attempt to set season start or end date for a default season: " + season.getSeasonName());
+
+            if (override.recommendationStartDate() != null)
+                throw new InconsistentConfigurationException(
+                        "Attempt to set recommendation start date for a default season: %s".formatted(season.getSeasonName()));
         }
         else
         {
@@ -345,12 +745,15 @@ public class SupportedSeasons implements SupportingData
 
         Optional.ofNullable(override.startDate()).ifPresent(season::setSeasonStartDate);
         Optional.ofNullable(override.endDate()).ifPresent(season::setSeasonEndDate);
+        Optional.ofNullable(override.recommendationStartDate()).ifPresent(season::setSeasonRecommendationStartDate);
         Optional.ofNullable(override.defaultStartMonthAndDay())
                 .map(this::getMonthDayObjectForSDMonthDayStr)
                 .ifPresent(season::setDefaultStartMonthAndDay);
         Optional.ofNullable(override.defaultStopMonthAndDay())
                 .map(this::getMonthDayObjectForSDMonthDayStr)
                 .ifPresent(season::setDefaultEndMonthAndDay);
+
+        validateSeasonRecommendationStartDate(season);
     }
 
     @Override

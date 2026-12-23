@@ -1,11 +1,7 @@
 package org.cdsframework.ice.cdsrr;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -146,17 +142,7 @@ public class CdsRequestResponseConversionComponent
 
     private CDSOutput convertPayload(final byte[] payload)
     {
-        try (final InputStream bIn = new ByteArrayInputStream(payload))
-        {
-            try (final Reader reader = new InputStreamReader(bIn))
-            {
-                return xmlMapper.readValue(reader, CDSOutput.class);
-            }
-        }
-        catch (final IOException e)
-        {
-            throw new RuntimeException(e);
-        }
+        return xmlMapper.readValue(payload, CDSOutput.class);
     }
 
     private CdsResponse createCdsResponse(final String kmId, final CDSOutput cdsOutput, final CdsRequest cdsRequest,

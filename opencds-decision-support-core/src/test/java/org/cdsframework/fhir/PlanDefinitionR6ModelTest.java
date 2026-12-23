@@ -3,6 +3,8 @@ package org.cdsframework.fhir;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -93,5 +95,23 @@ class PlanDefinitionR6ModelTest
                 .valueString());
         assertEquals("dose-1", planDefinition.action().get(1).relatedAction().get(1).targetId());
         assertEquals(Integer.valueOf(2), planDefinition.action().get(1).extension().getFirst().valueInteger());
+    }
+
+    @Test
+    void deserializesKnowledgeBaseLibraries() throws Exception
+    {
+        final String json = """
+                            {
+                              "resourceType": "PlanDefinition",
+                              "id": "ice-forecast",
+                              "url": "https://terminology.cdsframework.org/PlanDefinition/ice-forecast",
+                              "library": [
+                                "https://terminology.cdsframework.org/ice/Library/ice-forecast-logic"
+                              ]
+                            }
+                            """;
+
+        assertEquals(List.of("https://terminology.cdsframework.org/ice/Library/ice-forecast-logic"),
+                objectMapper.readValue(json, PlanDefinition.class).library());
     }
 }

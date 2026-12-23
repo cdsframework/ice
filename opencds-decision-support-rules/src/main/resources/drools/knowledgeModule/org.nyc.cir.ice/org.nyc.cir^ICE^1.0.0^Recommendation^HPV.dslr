@@ -24,54 +24,6 @@ expander ../../knowledgeCommon/org.cdsframework.ice/org.cdsframework^ICE^1.0.0.d
 global java.time.LocalDate evalTime;
 global org.cdsframework.ice.service.Schedule schedule;
 
-/**
- * The recommended interval between dose 1 & 3 of HPV 3-dose series is 6 months. Routine interval rule still runs
- */
-rule "HPV: Set the recommended interval of 6m between doses 1 & 3 for the HPV 3-Dose Series"
-	dialect "mvel"
-	ruleflow-group "RecommendationForecast^customRecommendationRule"
-	when
-		There is a Series $targetSeries that needs Forecasting
-			- the name of the Series is "SUPPORTED_SERIES.HPV_3_DOSE_SERIES"
-			- the effective dose number in the Series is == 3
-			- the Series belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.HPV"
-			- the Series is not Complete
-		There is an Administered Shot $dose1
-			- the Shot belongs to the Series $targetSeries
-			- the Dose Number in the Series is == 1
-			- that has already been Evaluated and whose Shot Validity is VALID
-			- Make note of the Date this Shot was Administered as $dtAdministrationDate
-	then
-		Add 6 DurationType.MONTHS to $dtAdministrationDate and make note of the newly calculated date as $dtCalculated
-		Include a Recommendation as $recommendation with Recommended Forecast Date $dtCalculated for consideration in the final Forecast of the Series $targetSeries
-		Record that this Series Rule was Processed for the TargetSeries $targetSeries
-		Log that this Series Rule fired for the Series $targetSeries
-end
-
-/**
- * The earliest interval between dose 1 & 3 of HPV 3-dose series is 5 months. Routine interval rule still runs
- */
-rule "HPV: Set the earliest interval of 5m between doses 1 & 3 for the HPV 3-Dose Series"
-	dialect "mvel"
-	ruleflow-group "RecommendationForecast^customRecommendationRule"
-	when
-		There is a Series $targetSeries that needs Forecasting
-			- the name of the Series is "SUPPORTED_SERIES.HPV_3_DOSE_SERIES"
-			- the effective dose number in the Series is == 3
-			- the Series belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.HPV"
-			- the Series is not Complete
-		There is an Administered Shot $dose1
-			- the Shot belongs to the Series $targetSeries
-			- the Dose Number in the Series is == 1
-			- that has already been Evaluated and whose Shot Validity is VALID
-			- Make note of the Date this Shot was Administered as $dtAdministrationDate
-	then
-		Add 5 DurationType.MONTHS to $dtAdministrationDate and make note of the newly calculated date as $dtCalculated
-		Include a Recommendation as $recommendation with Earliest Forecast Date $dtCalculated for consideration in the final Forecast of the Series $targetSeries
-		Record that this Series Rule was Processed for the TargetSeries $targetSeries
-		Log that this Series Rule fired for the Series $targetSeries
-end
-
 rule "HPV: Set the latest recommended interval of 7m+4w between doses 1 & 3 for the HPV 3-Dose Series if patient >= 15 yrs"
 	dialect "mvel"
 	ruleflow-group "RecommendationForecast^customRecommendationRule"
@@ -159,7 +111,7 @@ rule "HPV: Recommend NOT_RECOMMENDED / TOO_OLD if will be >= 46 Years of Age as 
 		Log that this Series Rule fired for the Series $targetSeries
 end
 
-rule "HPV: Recommend CONDITIONAL / CLINICAL_PATIENT_DISCRETION if Series is Not Complete, Patient >=27 yrs with one or more doses < 46 yrs"
+rule "HPV: Recommend CONDITIONAL / CLINICAL_PATIENT_DISCRETION if Series is Not Complete, Patient >=27 yrs and < 46 yrs with no doses"
 	dialect "mvel"
 	ruleflow-group "RecommendationForecast^customRecommendationRule"
 	activation-group "recommendationAgeCheck"

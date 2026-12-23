@@ -72,7 +72,7 @@ import tools.jackson.dataformat.xml.XmlMapper;
 class VmrConversionComponentIntegrationTest
 {
     private static final String KM_ID = "org.nyc.cir^ICE^1.0.0";
-    private static final String KNOWLEDGE_BASE = "https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0";
+    private static final String KNOWLEDGE_BASE = "https://terminology.cdsframework.org/PlanDefinition/ice-forecast";
     private static final String VACCINE_GROUP_OID = "2.16.840.1.113883.3.795.12.100.1";
     private static final String SERIES_OPTIONS_OID = "2.16.840.1.113883.3.795.12.100.500";
     private static final String SERIES_SELECTION_TYPE_OID = "2.16.840.1.113883.3.795.12.100.501";
@@ -203,10 +203,15 @@ class VmrConversionComponentIntegrationTest
 
     private static Parameters createRequestParameters()
     {
+        return createRequestParameters(KNOWLEDGE_BASE);
+    }
+
+    private static Parameters createRequestParameters(final String knowledgeBase)
+    {
         return Parameters.builder()
                 .resourceType("Parameters")
                 .parameter(ParametersParameter.builder().name("assessmentDate").valueDate("2026-04-09").build())
-                .parameter(ParametersParameter.builder().name("knowledgeBase").valueCanonical(KNOWLEDGE_BASE).build())
+                .parameter(ParametersParameter.builder().name("knowledgeBase").valueCanonical(knowledgeBase).build())
                 .parameter(ParametersParameter.builder()
                         .name("patient")
                         .resource(Patient.builder()
@@ -740,7 +745,9 @@ class VmrConversionComponentIntegrationTest
                 .orElseThrow();
     }
 
-    /** A converter whose vaccine group 100 has the group diseases and whose one vaccine, the CVX, has the vaccine diseases. */
+    /**
+     * A converter whose vaccine group 100 has the group diseases and whose one vaccine, the CVX, has the vaccine diseases.
+     */
     private static VmrConversionComponent createDiseaseMappingConverter(final String vaccineGroup, final String cvx,
             final List<String> groupDiseaseNames, final List<String> groupDiseaseCodes, final List<String> diseaseNames)
     {
@@ -1020,6 +1027,37 @@ class VmrConversionComponentIntegrationTest
         final List<ImmunizationRecommendation> recommendationResources = recommendationResources(response);
         assertEquals(1, recommendationResources.size());
         assertEquals(2, recommendationResources.getFirst().recommendation().size());
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "latest", "1.0.0", "2.61.1" })
+    void reportsVersionedKnowledgeBaseAtTheIceVersion(final String requestedVersion)
+    {
+        final IceProperties iceProperties = createIceProperties(true, false);
+        iceProperties.setIceVersion("2.61.1");
+        final SupportingDataService supportingDataService = new SupportingDataService(createCdsEngineProperties(), iceProperties);
+        final VmrConversionComponent vmrConversionComponent = createVmrConversionComponent(supportingDataService, iceProperties);
+
+        final Parameters response =
+                vmrConversionComponent.convertToParametersResponse(createEvaluationResponseWithTwoRecommendations(),
+                        createRequestParameters(KNOWLEDGE_BASE + "|" + requestedVersion), LocalDateTime.now());
+
+        assertEquals(KNOWLEDGE_BASE + "|2.61.1", guidanceResponse(response).moduleCanonical());
+    }
+
+    @Test
+    void reportsVersionlessKnowledgeBaseAtTheIceVersion()
+    {
+        final IceProperties iceProperties = createIceProperties(true, false);
+        iceProperties.setIceVersion("2.61.1");
+        final SupportingDataService supportingDataService = new SupportingDataService(createCdsEngineProperties(), iceProperties);
+        final VmrConversionComponent vmrConversionComponent = createVmrConversionComponent(supportingDataService, iceProperties);
+
+        final Parameters response =
+                vmrConversionComponent.convertToParametersResponse(createEvaluationResponseWithTwoRecommendations(),
+                        createRequestParameters(), LocalDateTime.now());
+
+        assertEquals(KNOWLEDGE_BASE + "|2.61.1", guidanceResponse(response).moduleCanonical());
     }
 
     @Test

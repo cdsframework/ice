@@ -18,16 +18,16 @@ ice:
   output-schedule-authorities: false
 ```
 
-| Setting                                         |  Default | Effect                                                                                                                                             |
-|-------------------------------------------------|---------:|----------------------------------------------------------------------------------------------------------------------------------------------------|
-| `output-earliest-and-overdue-dates`             |   `true` | Include earliest and overdue forecast dates.                                                                                                       |
-| `output-supplemental-text`                      |   `true` | Include supplemental recommendation and evaluation text.                                                                                           |
-| `supplemental-text-mode`                        | `LEGACY` | Choose supplemental-text representation: `LEGACY`, `CODED`, or `BOTH`.                                                                             |
-| `output-series-information-for-evaluations`     |  `false` | Include series-selection and season information for evaluations.                                                                                   |
-| `output-series-information-for-recommendations` |  `false` | Include series-selection and season information for recommendations.                                                                               |
-| `output-number-of-doses-remaining`              |  `false` | Include doses remaining for recommendations; requires recommendation series information.                                                           |
-| `output-vaccine-group-rules-artifact`           |  `false` | Include a link to the vaccine-group rules artifact when available.                                                                                 |
-| `output-schedule-authorities`                   |  `false` | Include schedule authorities associated with a recommendation. In FHIR, this populates native `authority` Organization references.                 |
+| Setting                                         |  Default | Effect                                                                                                                                                               |
+|-------------------------------------------------|---------:|----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `output-earliest-and-overdue-dates`             |   `true` | Include earliest and overdue forecast dates.                                                                                                                         |
+| `output-supplemental-text`                      |   `true` | Include supplemental recommendation and evaluation text.                                                                                                             |
+| `supplemental-text-mode`                        | `LEGACY` | Choose the ICE SOAP/vMR API supplemental-text representation: `LEGACY`, `CODED`, or `BOTH`. ICE FHIR API responses are always `CODED`.                               |
+| `output-series-information-for-evaluations`     |  `false` | Include series-selection and season information for evaluations.                                                                                                     |
+| `output-series-information-for-recommendations` |  `false` | Include series-selection and season information for recommendations.                                                                                                 |
+| `output-number-of-doses-remaining`              |  `false` | Include doses remaining for recommendations; requires recommendation series information.                                                                             |
+| `output-vaccine-group-rules-artifact`           |  `false` | Include a link to the vaccine-group rules artifact when available.                                                                                                   |
+| `output-schedule-authorities`                   |  `false` | Include schedule authorities associated with a recommendation when the assessment date is today. In FHIR, this populates native `authority` Organization references. |
 
 Spring Boot environment-variable equivalents are:
 
@@ -117,8 +117,9 @@ codings:
 ## Supplemental text
 
 `supplemental-text-mode` controls how supplemental evaluation and
-recommendation reasons are represented. It applies only when
-`output-supplemental-text` is `true`.
+recommendation reasons are represented in ICE SOAP/vMR API responses. It
+applies only when `output-supplemental-text` is `true`. ICE FHIR API responses
+always use the coded representation; see [FHIR output](#fhir-output).
 
 The examples below use the supported supplemental recommendation reason
 `PCV15_OR_PCV20`: `Administer either PCV15 or PCV20.` For an evaluation, the
@@ -127,17 +128,14 @@ instead of SOAP recommendation `interpretation` and FHIR `forecastReason`.
 
 ### `LEGACY` (default)
 
-`LEGACY` preserves the generic `SUPPLEMENTAL_TEXT` reason. In SOAP, the
-specific message is in `originalText`; in FHIR, it is the
-`CodeableConcept.text`.
+`LEGACY` preserves the generic `SUPPLEMENTAL_TEXT` reason, with the specific
+message in `originalText`.
 
 ```yaml
 ice:
   output-supplemental-text: true
   supplemental-text-mode: LEGACY
 ```
-
-SOAP/vMR output:
 
 ```xml
 
@@ -146,25 +144,6 @@ SOAP/vMR output:
         codeSystem="2.16.840.1.113883.3.795.12.100.6"
         displayName="Supplemental text is available for this recommendation."
         originalText="Administer either PCV15 or PCV20."/>
-```
-
-FHIR R6 output:
-
-```json
-{
-  "forecastReason": [
-    {
-      "coding": [
-        {
-          "system": "https://terminology.cdsframework.org/ice/recommendation-reason",
-          "code": "SUPPLEMENTAL_TEXT",
-          "display": "Supplemental text is available for this recommendation."
-        }
-      ],
-      "text": "Administer either PCV15 or PCV20."
-    }
-  ]
-}
 ```
 
 ### `CODED`
@@ -178,32 +157,11 @@ ice:
   supplemental-text-mode: CODED
 ```
 
-SOAP/vMR output:
-
 ```xml
 <interpretation
         code="PCV15_OR_PCV20"
         codeSystem="2.16.840.1.113883.3.795.12.100.50"
         displayName="Administer either PCV15 or PCV20."/>
-```
-
-FHIR R6 output:
-
-```json
-{
-  "forecastReason": [
-    {
-      "coding": [
-        {
-          "system": "https://terminology.cdsframework.org/ice/supplemental-recommendation-reason",
-          "code": "PCV15_OR_PCV20",
-          "display": "Administer either PCV15 or PCV20."
-        }
-      ],
-      "text": "Administer either PCV15 or PCV20."
-    }
-  ]
-}
 ```
 
 ### `BOTH`
@@ -216,8 +174,6 @@ supplemental-reason code systems.
 ICE_OUTPUTSUPPLEMENTALTEXT=true
 ICE_SUPPLEMENTALTEXTMODE=BOTH
 ```
-
-SOAP/vMR output:
 
 ```xml
 
@@ -232,21 +188,15 @@ codeSystem="2.16.840.1.113883.3.795.12.100.50"
 displayName="Administer either PCV15 or PCV20."/>
 ```
 
-FHIR R6 output:
+### FHIR output
+
+ICE FHIR API (FHIR R6) responses always return the specific supplemental-reason
+code, with the message as both `display` and `text`, regardless of
+`supplemental-text-mode`:
 
 ```json
 {
   "forecastReason": [
-    {
-      "coding": [
-        {
-          "system": "https://terminology.cdsframework.org/ice/recommendation-reason",
-          "code": "SUPPLEMENTAL_TEXT",
-          "display": "Supplemental text is available for this recommendation."
-        }
-      ],
-      "text": "Administer either PCV15 or PCV20."
-    },
     {
       "coding": [
         {
@@ -301,9 +251,11 @@ selection-type values and meanings.
 
 For seasonal vaccine groups—COVID-19, influenza, infant RSV, and H1N1—ICE
 also returns the season selected with the series, including its effective
-dates. If a season predates the first coded season, ICE uses a default-season
-code; if it is later than the newest coded season, it returns the newest code
-but displays the actual selected season dates.
+dates. Influenza and RSV seasons after the first coded season use generated
+annual codes, and seasons before it use a default-season code. ICE omits the
+season, but still returns the series, when the administration date of an
+evaluation, or the forecast date of a forecast, falls outside the season's
+output dates. A forecast without a date uses the evaluation date. See [Season Codes](../reference/season.md#season-output-dates).
 
 The number of doses remaining is returned only with forecasts:
 
@@ -509,7 +461,7 @@ knowledge base instead:
 ```yaml
 ice:
   knowledge-bases:
-    '[https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0]':
+    '[https://terminology.cdsframework.org/PlanDefinition/ice-forecast]':
       output-vaccine-group-rules-artifact: true
 ```
 
@@ -529,8 +481,9 @@ from the output code: SOAP/vMR returns it with the
 `VACCINE_GROUP_RULES_URL` observation focus, while FHIR R6 represents it with
 the `vaccine-group-rules-artifact` extension and a `RelatedArtifact` value.
 
-When `output-schedule-authorities` is enabled, ICE returns the configured schedule authority or authorities for a vaccine-group
-recommendation. In FHIR, these populate the native `ImmunizationRecommendation.recommendation.authority` array of `Organization`
+When `output-schedule-authorities` is enabled and the assessment date is the ICE server's current date, ICE returns the
+configured schedule authority or authorities for a vaccine-group recommendation. For any other assessment date, ICE omits
+schedule authorities even when the setting is enabled. In FHIR, these populate the native `ImmunizationRecommendation.recommendation.authority` array of `Organization`
 references.
 
 See [Schedule Authority Codes](../reference/schedule-authority.md) for the code values and FHIR authority representation. The

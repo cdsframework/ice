@@ -26,6 +26,7 @@
 
 package org.cdsframework.ice.service.configurations;
 
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,7 @@ import org.cdsframework.ice.service.InconsistentConfigurationException;
 import org.cdsframework.ice.service.Schedule;
 import org.cdsframework.ice.service.SupportingDataService;
 import org.cdsframework.ice.util.KnowledgeModuleUtils;
+import org.opencds.common.structures.RequestProtocol;
 import org.opencds.config.api.model.KMId;
 import org.opencds.plugin.api.OpencdsPlugin;
 import org.opencds.plugin.api.PluginDataCache;
@@ -202,7 +204,7 @@ public class ICESupportingDataLoaderPlugin implements OpencdsPlugin<PreProcessPl
             return;
         }
 
-        supportingDataService.getKnowledgeBasePropertiesByKmId().forEach((kmId, properties) ->
+        supportingDataService.getKnowledgeBasePropertiesByKmId().keySet().forEach(kmId ->
         {
             if (preloadedSchedules.containsKey(kmId))
                 return;
@@ -210,7 +212,7 @@ public class ICESupportingDataLoaderPlugin implements OpencdsPlugin<PreProcessPl
             log.info("Preloading immunization schedule for Knowledge Module: {}", kmId);
             try
             {
-                preloadedSchedules.put(kmId, new ICESupportingDataLoaderPlugin().loadImmunizationSchedule(kmId, properties));
+                preloadedSchedules.put(kmId, new ICESupportingDataLoaderPlugin().loadImmunizationSchedule(kmId));
             }
             catch (final Exception e)
             {
@@ -277,7 +279,7 @@ public class ICESupportingDataLoaderPlugin implements OpencdsPlugin<PreProcessPl
                 {
                     // Schedule has not been stored in supporting data - load it - This should only happen once.
                     log.debug("Loading immunization schedule for Knowledge Module: {}", lKMId);
-                    schedule = loadImmunizationSchedule(lKMId, knowledgeBaseProperties);
+                    schedule = loadImmunizationSchedule(lKMId);
                     log.debug(_METHODNAME + "Immunization schedule loaded for knowledge module: {}", lKMId);
 
                     cache.put(sd, schedule);
@@ -323,12 +325,22 @@ public class ICESupportingDataLoaderPlugin implements OpencdsPlugin<PreProcessPl
                 .put("outputSeriesInformationForRecommendations",
                         iceProperties.resolveOutputSeriesInformationForRecommendations(knowledgeBaseProperties));
 
-        context.globals().put("outputScheduleAuthorities", iceProperties.resolveOutputScheduleAuthorities(knowledgeBaseProperties));
+        // Schedule authorities reflect the current schedule, so they are returned only when the assessment date is today.
+        context.globals()
+                .put("outputScheduleAuthorities",
+                        iceProperties.resolveOutputScheduleAuthorities(knowledgeBaseProperties) && LocalDate.now()
+                                .equals(context.evalTime()));
 
         context.globals()
                 .put("doseOverrideFeatureEnabled", iceProperties.resolveEnableDoseOverrideFeature(knowledgeBaseProperties));
 
         context.globals().put("outputSupplementalText", iceProperties.resolveOutputSupplementalText(knowledgeBaseProperties));
+
+        // FHIR clients always receive the specific coded supplemental reasons; supplemental-text-mode applies to SOAP/vMR.
+        context.globals()
+                .put("supplementalTextMode", context.requestProtocol() == RequestProtocol.FHIR
+                                             ? IceProperties.SupplementalTextMode.CODED
+                                             : iceProperties.resolveSupplementalTextMode(knowledgeBaseProperties));
 
         context.globals()
                 .put("outputVaccineGroupRulesArtifact",
@@ -353,8 +365,7 @@ public class ICESupportingDataLoaderPlugin implements OpencdsPlugin<PreProcessPl
     /**
      * Given an ICE knowledge module identifier in the correct format, load its corresponding Schedule into the provided cache
      */
-    protected synchronized Schedule loadImmunizationSchedule(final String kmId,
-            final IceProperties.KnowledgeBaseProperties knowledgeBaseProperties)
+    protected synchronized Schedule loadImmunizationSchedule(final String kmId)
     {
         final String _METHODNAME = "loadImmunizationSchedule(): ";
 
@@ -376,8 +387,7 @@ public class ICESupportingDataLoaderPlugin implements OpencdsPlugin<PreProcessPl
             if (supportingDataService == null)
                 throw new IllegalStateException("SupportingDataService not initialized");
 
-            s = new Schedule("requestedKmId", supportingDataService.getBaseKnowledgeBaseId(), List.of(kmId), supportingDataService,
-                    iceProperties.getSupplementalTextMode().orElse(knowledgeBaseProperties.supplementalTextMode()));
+            s = new Schedule("requestedKmId", supportingDataService.getBaseKnowledgeBaseId(), List.of(kmId), supportingDataService);
         }
         catch (final IllegalArgumentException | IllegalStateException | InconsistentConfigurationException ii)
         {

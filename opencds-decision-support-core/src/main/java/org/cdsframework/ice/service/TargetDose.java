@@ -372,7 +372,7 @@ public class TargetDose
     public String toString()
     {
         final StringBuilder s = new StringBuilder(
-                "TargetDose [uniqueId=%s, doseId=%s, administeredShotNumber=%d; doseNumberInSeries=%d, doseNumberCount=%d, vaccine=%s, isPrimarySeriesShot=%s; vaccineComponent=%s, administrationDate=%s, status=%s; isValid=%s; preEvaluationCheck=%s; isLiveVirus: %s; isCombinationVaccine: %s; componentIsLiveVirus: %s; isAdjuvant: %s; componentIsAdjuvant: %s; isDuplicateShotSameDayCheckCompleted: %s, isUnspecifiedFormulation(): %s; hasBeenEvaluated: %s".formatted(
+                "TargetDose [uniqueId=%s, doseId=%s, administeredShotNumberInSeries=%d; doseNumberInSeries=%d, doseNumberCount=%d, vaccine=%s, isPrimarySeriesShot=%s; vaccineComponent=%s, administrationDate=%s, status=%s; isValid=%s; preEvaluationCheck=%s; isLiveVirus: %s; isCombinationVaccine: %s; componentIsLiveVirus: %s; isAdjuvant: %s; componentIsAdjuvant: %s; isDuplicateShotSameDayCheckCompleted: %s, isUnspecifiedFormulation(): %s; hasBeenEvaluated: %s".formatted(
                         uniqueId, doseId, administeredShotNumberInSeries, doseNumberInSeries, doseNumberCount,
                         administeredVaccine.getCdsConceptName(), isPrimarySeriesShot(), vaccineComponent.getCdsConceptName(),
                         administrationDate, status, isValid, preEvaluationCheckCompleted,
@@ -385,51 +385,51 @@ public class TargetDose
         for (final String reason : validReasons)
         {
             if (i++ == 0)
-                s.append(", validReasons={\"").append(reason).append("\"");
+                s.append(", validReasons={\"").append(reason).append('"');
             else
-                s.append("\"").append(reason).append("\"");
+                s.append(", \"").append(reason).append('"');
         }
 
         if (i > 0)
-            s.append("}");
+            s.append('}');
 
         i = 0;
         for (final String reason : acceptedReasons)
         {
             if (i++ == 0)
-                s.append(", acceptedReasons={\"").append(reason).append("\"");
+                s.append(", acceptedReasons={\"").append(reason).append('"');
             else
-                s.append("\"").append(reason).append("\"");
+                s.append(", \"").append(reason).append('"');
         }
 
         if (i > 0)
-            s.append("}");
+            s.append('}');
 
         i = 0;
         for (final String reason : invalidReasons)
         {
             if (i++ == 0)
-                s.append(", invalidReasons={\"").append(reason).append("\"");
+                s.append(", invalidReasons={\"").append(reason).append('"');
             else
-                s.append("\"").append(reason).append("\"");
+                s.append(", \"").append(reason).append('"');
         }
 
         if (i > 0)
-            s.append("}");
+            s.append('}');
 
         i = 0;
         for (final String reason : notEvaluatedReasons)
         {
             if (i++ == 0)
-                s.append(", notEvaluatedReasons={\"").append(reason).append("\"");
+                s.append(", notEvaluatedReasons={\"").append(reason).append('"');
             else
-                s.append("\"").append(reason).append("\"");
+                s.append(", \"").append(reason).append('"');
         }
 
         if (i > 0)
-            s.append("}");
+            s.append('}');
 
-        s.append("]");
+        s.append(']');
 
         return s.toString();
     }

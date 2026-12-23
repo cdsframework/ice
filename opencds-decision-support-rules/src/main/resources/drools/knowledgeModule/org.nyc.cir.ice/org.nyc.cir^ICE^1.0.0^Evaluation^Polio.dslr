@@ -97,7 +97,6 @@ rule "Polio: Polio4DoseSeries - Modify DoseRule4 Absolute minimum age and Absolu
             - The shot belongs to the vaccine group "VACCINE_GROUP_CONCEPT.POLIO" and the series with name "SUPPORTED_SERIES.POLIO_4_DOSE_SERIES"
             - The dose number in the series is == 4
             - The administration date of the shot is < "07-Aug-2009"
-            - Make note of the date this shot was administered as $administrationDateCurrentDose
             - Make note of the associated series as $associatedTargetSeries
     then
         Obtain the existing DoseRule for dose number 4 in the series $associatedTargetSeries as $doseRule4
@@ -121,7 +120,6 @@ rule "Polio: PoliofIPVSeries - Modify DoseRule4 Absolute minimum age and Absolut
             - The shot belongs to the vaccine group "VACCINE_GROUP_CONCEPT.POLIO" and the series with name "SUPPORTED_SERIES.POLIO_FRACTIONAL_IPV_SERIES"
             - The dose number in the series is == 5
             - The administration date of the shot is < "07-Aug-2009"
-            - Make note of the date this shot was administered as $administrationDateCurrentDose
             - Make note of the associated series as $associatedTargetSeries
     then
         Obtain the existing DoseRule for dose number 5 in the series $associatedTargetSeries as $doseRule5
@@ -156,7 +154,6 @@ rule "Polio: Polio4DoseSeries - Mark target dose 4 administered >= 8/7/2009 and 
             - The administration date of the shot is >= "07-Aug-2009"
             - Make note of the date this shot was administered as $dose4AdministrationDate
         The patient information $patientInformation must be known to complete writing this rule
-            - Make note of the patient's birthdate as $birthDate
             - Make note of the date as $cutoffDate when the patient is "4y-4d" of age
         Confirm the date $dose4AdministrationDate is before $cutoffDate
     then
@@ -209,7 +206,6 @@ rule "Polio: PoliofIPVDoseSeries - Mark target dose 5 administered >= 8/7/2009 a
             - The administration date of the shot is >= "07-Aug-2009"
             - Make note of the date this shot was administered as $dose5AdministrationDate
         The patient information $patientInformation must be known to complete writing this rule
-            - Make note of the patient's birthdate as $birthDate
             - Make note of the date as $cutoffDate when the patient is "4y-4d" of age
         Confirm the date $dose5AdministrationDate is before $cutoffDate
     then

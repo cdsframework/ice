@@ -173,7 +173,6 @@ rule "COVID-19(Sep2023/Aug2024 >= 5yrs Series): If dose 1 is subsequently fulfil
 			- the shot belongs to the Series with name "SUPPORTED_SERIES.COVID_19_SEP_2023_GTE_5_SERIES"
 			- the dose number in the Series is == 1
 			- that has already been evaluated and whose shot validity is VALID
-			- make note of the date this shot was administered as $administrationDate
 			- make note of the associated series as $associatedTargetSeries
 		There is an administered shot $priorShotCVX313
 			- the shot belongs to the Series $associatedTargetSeries
@@ -428,7 +427,6 @@ rule "COVID-19(Sep2023/Aug2024 >= 5yrs Series)-->TargetDose 2: If a CVX 310 or C
 			- the dose number in the series is == 2
 			- that has already been evaluated and whose shot validity is INVALID or ACCEPTED
 			- the vaccine administered a member of ("VACCINE_CVX_310", "VACCINE_CVX_311")
-			- make note of the administered vaccine as $vaccineAdministered
 			- make note of the date this shot was administered as $currentShotDate
 			- make note of the associated series as $associatedTargetSeries
 			- make note of all evaluation reasons for this shot as $evaluationReasons
@@ -937,10 +935,11 @@ end
 
 /**
  * In the 2023-2024 season, the absolute minimum interval (see evaluation rules), minimum interval and recommended interval from
- * dose 3 to dose 4 are, respectively, 8w-4d, 8w and 6m.
+ * dose 3 to dose 4 are, respectively, 4m-4d, 4m and 4m.
  * Absolute minimum interval rule is in this rule file; recommended interval rules are in the recommendation rule file.
  * This overrides the value set in the series table, which is set for the latest season.
  */
+// The historical rule name is retained for processed-marker compatibility; the configured threshold below is 4m-4d.
 rule "COVID-19(Sep2023/Aug2024 Novavax Series): For the 2023-2024 season, the absolute minimum interval from dose 3 to dose 4 is 8w-4d (*doseIntervalCheck*)"
 	dialect "mvel"
 	ruleflow-group "HistoryEvaluation^customEvaluationRule^COVID_19_SEP_2023_SEASON"
@@ -1157,7 +1156,7 @@ rule "COVID-19(Sep2023/Aug2024 Pfizer__ < 5yrs Series): If the patient has *0* s
 			- the administration date of the shot is != $administrationDate
 			- that has already been evaluated and whose shot validity is VALID
 	then
-		Skip Series Dose Number to 2 from $effectiveDoseNumber for Disease "SUPPORTED_DISEASE_CONCEPT.PNEUMOCOCCAL_PNEUMONIA" in Series $targetSeries
+		Skip Series Dose Number to 2 from $effectiveDoseNumber for Disease "SUPPORTED_DISEASE_CONCEPT.COVID_19" in Series $targetSeries
 		Log that this Series Rule fired for the Series $targetSeries
 end
 
@@ -1191,7 +1190,7 @@ rule "COVID-19(Sep2023/Aug2024 Pfizer__ < 5yrs Series): If the patient has *0* s
 			- the administration date of the shot is != $administrationDate
 			- that has already been evaluated and whose shot validity is VALID
 	then
-		Skip Series Dose Number to 3 from $effectiveDoseNumber for Disease "SUPPORTED_DISEASE_CONCEPT.PNEUMOCOCCAL_PNEUMONIA" in Series $targetSeries
+		Skip Series Dose Number to 3 from $effectiveDoseNumber for Disease "SUPPORTED_DISEASE_CONCEPT.COVID_19" in Series $targetSeries
 		Log that this Series Rule fired for the Series $targetSeries
 end
 
@@ -1297,7 +1296,7 @@ rule "COVID-19(Sep2023/Aug2024 Mixed Product__ < 5yrs Series): If the patient ha
 			- the administration date of the shot is != $administrationDate
 			- that has already been evaluated and whose shot validity is VALID
 	then
-		Skip Series Dose Number to 2 from $effectiveDoseNumber for Disease "SUPPORTED_DISEASE_CONCEPT.PNEUMOCOCCAL_PNEUMONIA" in Series $targetSeries
+		Skip Series Dose Number to 2 from $effectiveDoseNumber for Disease "SUPPORTED_DISEASE_CONCEPT.COVID_19" in Series $targetSeries
 		Log that this Series Rule fired for the Series $targetSeries
 end
 
@@ -1329,7 +1328,7 @@ rule "COVID-19(Sep2023/Aug2024 Mixed Product__ < 5yrs Series): If the patient ha
 			- the administration date of the shot is != $administrationDate
 			- that has already been evaluated and whose shot validity is VALID
 	then
-		Skip Series Dose Number to 3 from $effectiveDoseNumber for Disease "SUPPORTED_DISEASE_CONCEPT.PNEUMOCOCCAL_PNEUMONIA" in Series $targetSeries
+		Skip Series Dose Number to 3 from $effectiveDoseNumber for Disease "SUPPORTED_DISEASE_CONCEPT.COVID_19" in Series $targetSeries
 		Log that this Series Rule fired for the Series $targetSeries
 end
 
@@ -1423,9 +1422,8 @@ rule "COVID-19(Sep2023/Aug2024 Moderna__ < 5yrs Series): If the patient has *0* 
 			- the vaccine administered a member of ("VACCINE_CVX_207", "VACCINE_CVX_221", "VACCINE_CVX_227", "VACCINE_CVX_228", "VACCINE_CVX_229", "VACCINE_CVX_230", "VACCINE_CVX_311", "VACCINE_CVX_312", "VACCINE_CVX_519")
 			- the administration date of the shot is < $seasonStartDate
 			- that has already been evaluated and whose shot validity is VALID
-			- make note of the date this shot was administered as $administrationDate
 	then
-		Skip Series Dose Number to 2 from $effectiveDoseNumber for Disease "SUPPORTED_DISEASE_CONCEPT.PNEUMOCOCCAL_PNEUMONIA" in Series $targetSeries
+		Skip Series Dose Number to 2 from $effectiveDoseNumber for Disease "SUPPORTED_DISEASE_CONCEPT.COVID_19" in Series $targetSeries
 		Log that this Series Rule fired for the Series $targetSeries
 end
 
@@ -1466,7 +1464,6 @@ rule "COVID-19(Sep2023/Aug2024 Novavax__ Series): If CVX 313 was administered fo
 			- the shot belongs to the Series with name "SUPPORTED_SERIES.COVID_19_SEP_2023_NOVAVAX_SERIES"
 			- the Series that the shot belongs to is not complete
 			- the dose number in the Series is == 3
-			- make note of the dose number as $effectiveDoseNumber
 			- make note of the associated series as $associatedTargetSeries
 		There is an administered shot $previousShot
 			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.COVID_19"

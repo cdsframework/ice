@@ -34,11 +34,13 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.NavigableSet;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.function.Predicate;
 
+import org.cdsframework.ice.supportingdata.SupportedSeasons;
 import org.kie.api.definition.type.ClassReactive;
 
 import lombok.RequiredArgsConstructor;
@@ -188,22 +190,16 @@ public class TargetSeasons
                         {
                             if (lMostRecentSeasonExamined.isOffSeasonPermitted())
                             {
-                                final LocalDate lOffSeasonEndDateBasedOnDefault =
+                                // The off-season runs until the next season starts, but never a year or more past the
+                                // recurring default boundary, so it cannot bridge multiple undefined years.
+                                final LocalDate defaultBoundary =
                                         determineOffSeasonEndDateForFullySpecifiedSeasonBasedOnDefaultSeason(
                                                 lMostRecentSeasonExamined, lIdentifiedDefaultSeason);
-                                if (lOffSeasonEndDateBasedOnDefault == null || (
-                                        lMostRecentExaminedOffSeasonEndDate.isAfter(lOffSeasonEndDateBasedOnDefault)
-                                                && lMostRecentExaminedOffSeasonEndDate.isBefore(
-                                                lOffSeasonEndDateBasedOnDefault.plusYears(1))))
-                                {
-                                    lMostRecentSeasonExamined.setOffSeasonEndDateForFullySpecifiedSeason(
-                                            lMostRecentExaminedOffSeasonEndDate);
-                                }
-                                else
-                                {
-                                    lMostRecentSeasonExamined.setOffSeasonEndDateForFullySpecifiedSeason(
-                                            lOffSeasonEndDateBasedOnDefault);
-                                }
+                                lMostRecentSeasonExamined.setOffSeasonEndDateForFullySpecifiedSeason(
+                                        defaultBoundary != null && !lMostRecentExaminedOffSeasonEndDate.isBefore(
+                                                defaultBoundary.plusYears(1))
+                                        ? defaultBoundary
+                                        : lMostRecentExaminedOffSeasonEndDate);
                             }
                         }
                         else
@@ -336,6 +332,44 @@ public class TargetSeasons
             return null;
 
         return currentSeason.get(svgc);
+    }
+
+    /**
+     * Returns the date on which recommendations for the season following the supplied season begin: the next tracked season's
+     * recommendation start when the off-season runs into it, otherwise the day after the off-season. Returns null when there is
+     * no following season, which includes the final implicit season ICE can generate.
+     */
+    public LocalDate getNextSeasonRecommendationStartDate(final Season season)
+    {
+        final LocalDate nextSeasonStart = getNextSeasonStartDate(season);
+        final Season next = nextSeason(season);
+        return next != null && next.getFullySpecifiedSeasonStartDate().equals(nextSeasonStart)
+               ? next.getFullySpecifiedSeasonRecommendationStartDate()
+               : nextSeasonStart;
+    }
+
+    /**
+     * Returns the start date of the season following the supplied season: the day after the off-season, which is the next tracked
+     * season's start when the off-season runs into it. Unlike {@link #getNextSeasonRecommendationStartDate(Season)}, this ignores any
+     * recommendation start configured for the next season. Returns null when there is no following season, which includes the final
+     * implicit season ICE can generate.
+     */
+    public LocalDate getNextSeasonStartDate(final Season season)
+    {
+        final LocalDate afterOffSeason =
+                Optional.ofNullable(season.getFullySpecifiedSeasonOffSeasonEndDate()).map(date -> date.plusDays(1)).orElse(null);
+        if (nextSeason(season) == null && SupportedSeasons.supportsImplicitSeasons(season.getVaccineGroup())
+                && season.getSeasonEndYear() >= SupportedSeasons.MAXIMUM_IMPLICIT_SEASON_END_YEAR)
+            return null;
+        return afterOffSeason;
+    }
+
+    private Season nextSeason(final Season season)
+    {
+        return Optional.ofNullable(allSeasons.get(season.getVaccineGroup()))
+                .map(seasons -> seasons.lower(season))
+                .filter(Predicate.not(Season::isDefaultSeason))
+                .orElse(null);
     }
 
     /**

@@ -21,7 +21,7 @@ import org.springframework.core.io.ByteArrayResource;
 class SupportingDataServiceSeriesDisplayNameTest
 {
     private static final String KM_ID = "org.nyc.cir^ICE^1.0.0";
-    private static final String KNOWLEDGE_BASE = "https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0";
+    private static final String KNOWLEDGE_BASE = "https://terminology.cdsframework.org/PlanDefinition/ice-forecast";
     private static final String SERIES_CODE = "ZOSTER_SERIES";
     private static final String SERIES_PLAN_DEFINITION_PROFILE_URL =
             "https://terminology.cdsframework.org/ice/StructureDefinition/ice-series-plan-definition";

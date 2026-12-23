@@ -33,7 +33,7 @@ import org.springframework.core.io.ByteArrayResource;
 public class ServiceMicroBenchmark
 {
     private static final String KM_ID = "org.nyc.cir^ICE^1.0.0";
-    private static final String KNOWLEDGE_BASE = "https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0";
+    private static final String KNOWLEDGE_BASE = "https://terminology.cdsframework.org/PlanDefinition/ice-forecast";
 
     private static CdsEngineProperties createCdsEngineProperties()
     {

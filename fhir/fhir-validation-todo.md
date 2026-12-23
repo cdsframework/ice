@@ -49,7 +49,7 @@ Open items:
 - [x] Fix CVX display for `http://hl7.org/fhir/sid/cvx#111`. Current display is `Influenza-LAIV3, IN, (2-49yrs)`. Validator expects
   `Influenza, live, trivalent, intranasal, PF`.
 - [x] Keep the request `knowledgeBase` exception canonical as
-  `https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0`.
+  `https://terminology.cdsframework.org/PlanDefinition/ice-forecast|latest`.
 - [ ] Make the request `knowledgeBase` canonical resolvable to the validator. Local artifact now exists at
   `fhir/PlanDefinition/ice-forecast.json`
   with canonical `https://terminology.cdsframework.org/PlanDefinition/ice-forecast`. Validator `-ig` loading still ignores local
@@ -108,9 +108,8 @@ Open items:
   `ValueSet/ice-series`, `ValueSet/ice-vaccine-groups`,
   `ValueSet/ice-series-display-selection-type`, and `ValueSet/ice-seasons`.
 - [ ] Review SNOMED CT code `397428000` because the terminology server reports it as inactive.
-- [x] Confirm `GuidanceResponse.moduleCanonical` should use the exception canonical
-  `https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0`
-  everywhere.
+- [x] Confirm that `GuidanceResponse.moduleCanonical` includes the running ICE version whether the request specifies
+  `latest`, `1.0.0`, the exact engine version or no version. The response never reports either alias.
 
 ## Local ICE Artifact Problems
 
@@ -183,7 +182,7 @@ Additional findings reviewed from the `cds-project-iac` validation todo:
 - [ ] Re-run live smoke tests after deployment and mark complete only when extensionless URLs return 200 and match their `.json`
   bodies.
 - [ ] Fix generated CodeSystem property codings that use non-absolute or missing `Coding.system`. Previously affected artifacts:
-  `hl7.org/fhir/sid/cvx.json`, `ice/seasons.json`, and `ice/vaccine-group.json`.
+  `ice/seasons.json` and `ice/vaccine-group.json`.
 - [ ] Review `ice/disease.json` validation errors and SNOMED mapping warnings.
 - [ ] Fix malformed `ice/supplemental-recommendation-reason.json` concept properties where text fragments were emitted as property
   names.
@@ -259,7 +258,7 @@ Details that remain represented by the open items above:
   `terraform validate` passed, but the HCP Terraform plan was blocked by unrelated remote-state attributes:
   `enforce_new_sql_network_architecture`, `is_cluster_ai_assistant_enabled`, and
   `workload_identity_config`.
-- Earlier artifact-specific results: `hl7.org/fhir/sid/cvx.json` had 477 errors and 195 warnings;
+- Earlier artifact-specific results: `hl7.org/fhir/sid/cvx.json`, since removed, had 477 errors and 195 warnings;
   `ice/seasons.json` had 12 errors and 12 warnings; `ice/vaccine-group.json` had 53 errors and 25 warnings;
   `ice/disease.json` had 12 errors and 34 warnings; and `ice/supplemental-recommendation-reason.json` had 5 errors.
 - The extension StructureDefinition error counts were 3 each for `ice-dose-age-constraint`,

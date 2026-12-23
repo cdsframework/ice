@@ -32,6 +32,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 import org.springframework.util.ObjectUtils;
 
@@ -52,21 +53,15 @@ public record TimePeriod(DurationType durationType,
         YEARS
     }
 
-    public static final TimePeriod ZERO = new TimePeriod(0, DurationType.DAYS);
-    private static final String TimePeriodStringFormat =
-            "[([-|+]?[ ]*[0-9]+[Yy])?([ ]*[-|+]?[ ]*[0-9]+[Mm])?([ ]*[-|+]?[ ]*[0-9]+[Ww])?([ ]*[-|+]?[ ]*[0-9]+[Dd])?]+";
+    public static final TimePeriod ZERO;
+    private static final Pattern TIME_PERIOD_STRING_FORMAT;
 
-    /**
-     * Construct deep copy of TimePeriod object and return it to the caller
-     *
-     * @return duplicated TimePeriod object
-     */
-    public static TimePeriod constructDeepCopyOfTimePeriodObject(final TimePeriod pTP)
+    static
     {
-        if (pTP == null)
-            return null;
-
-        return new TimePeriod(pTP.durationType(), pTP.duration(), pTP.timePeriodRepresentation());
+        // ordering matters
+        TIME_PERIOD_STRING_FORMAT = Pattern.compile(
+                "[([-|+]?[ ]*[0-9]+[Yy])?([ ]*[-|+]?[ ]*[0-9]+[Mm])?([ ]*[-|+]?[ ]*[0-9]+[Ww])?([ ]*[-|+]?[ ]*[0-9]+[Dd])?]+");
+        ZERO = new TimePeriod(0, DurationType.DAYS);
     }
 
     /**
@@ -77,7 +72,7 @@ public record TimePeriod(DurationType durationType,
         if (pTimePeriodStr == null)
             return false;
 
-        return pTimePeriodStr.matches(TimePeriodStringFormat);
+        return TIME_PERIOD_STRING_FORMAT.matcher(pTimePeriodStr).matches();
     }
 
     /**
@@ -439,7 +434,7 @@ public record TimePeriod(DurationType durationType,
             throw new IllegalArgumentException(str);
         }
 
-        if (!pTimePeriodStr.matches(TimePeriodStringFormat))
+        if (!TIME_PERIOD_STRING_FORMAT.matcher(pTimePeriodStr).matches())
         {
             final String str =
                     "TimePeriod string \"%s\" does not match correct pattern: e.g. - 1y 10m 12d".formatted(pTimePeriodStr);
