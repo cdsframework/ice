@@ -770,7 +770,6 @@ rule "COVID-19: If a shot was administered to a patient >= 65 yrs of age, and if
 			- the series that the shot belongs to is complete
 			- the administration date of the shot is >= "19-Apr-2023"
 			- make note of the date this shot was administered as $currentShotDate
-			- make note of the dose number as $doseNumberCurrentShot
 			- make note of the Associated Series as $associatedTargetSeries
 		Make note of the number of doses administered $doseAccumulationBivalent in Series $associatedTargetSeries as $nNumberOfBivalentDoses where administration date < "19-Apr-2023" with vaccine a member of ("VACCINE_CVX_229", "VACCINE_CVX_230", "VACCINE_CVX_300", "VACCINE_CVX_301", "VACCINE_CVX_302", "VACCINE_CVX_519", "VACCINE_CVX_520")
 		Make note of the number of doses administered $doseAccumulationApr19 in Series $associatedTargetSeries as $nDosesAdministeredAfter041923 where administration date >= "19-Apr-2023" with vaccine a member of ("VACCINE_CVX_207", "VACCINE_CVX_208", "VACCINE_CVX_213", "VACCINE_CVX_217", "VACCINE_CVX_218", "VACCINE_CVX_219", "VACCINE_CVX_221", "VACCINE_CVX_227", "VACCINE_CVX_228", "VACCINE_CVX_229", "VACCINE_CVX_230", "VACCINE_CVX_300", "VACCINE_CVX_301", "VACCINE_CVX_302", "VACCINE_CVX_519", "VACCINE_CVX_520")
@@ -800,7 +799,6 @@ rule "COVID-19: If a 2nd bivalent dose was administered to a patient >= 65 yrs o
 			- the series that the shot belongs to is complete
 			- the administration date of the shot is >= "19-Apr-2023"
 			- make note of the date this shot was administered as $latestShotDate
-			- make note of the dose number as $doseNumberLatestShot
 			- make note of the Associated Series as $associatedTargetSeries
 		There is an administered shot $priorShot
 			- the shot belongs to the series $associatedTargetSeries
@@ -842,6 +840,7 @@ rule "COVID-19: If CVX 302 is administered for target dose 3 in the Pfizer serie
 			- the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.COVID_19" and the Series with name "SUPPORTED_SERIES.COVID_19_PFIZER_SERIES"
 			- the series that the shot belongs to is not complete
 			- the dose number in the Series is == 3
+			- the vaccine administered is "VACCINE_CVX_302"
 			- make note of the Associated Series as $associatedTargetSeries
 	then
 		Record that this dose rule was Processed for the TargetDose $administeredShot

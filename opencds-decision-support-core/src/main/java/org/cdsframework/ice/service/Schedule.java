@@ -26,21 +26,27 @@
 
 package org.cdsframework.ice.service;
 
+import java.time.LocalDate;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import org.cdsframework.cds.CdsConcept;
 import org.cdsframework.cds.supportingdata.LocallyCodedCdsListItem;
 import org.cdsframework.cds.supportingdata.SupportedCdsConcepts;
 import org.cdsframework.cds.supportingdata.SupportedCdsLists;
-import org.cdsframework.ice.config.IceProperties;
 import org.cdsframework.ice.supportingdata.ICEConceptType;
 import org.cdsframework.ice.supportingdata.ICESupportingDataConfiguration;
 import org.cdsframework.ice.supportingdata.LocallyCodedVaccineGroupItem;
 import org.cdsframework.ice.supportingdata.LocallyCodedVaccineItem;
+import org.cdsframework.ice.supportingdata.SupportedSeasons;
 import org.cdsframework.ice.supportingdata.SupportedVaccineGroups;
 import org.cdsframework.ice.supportingdata.SupportedVaccines;
+import org.opencds.vmr.v1_0.internal.SubstanceAdministrationEvent;
+import org.opencds.vmr.v1_0.internal.concepts.ImmunizationConcept;
 import org.springframework.util.ObjectUtils;
 
 import lombok.Getter;
@@ -55,7 +61,6 @@ public class Schedule
     private final ICESupportingDataConfiguration iceSupportingDataConfiguration;
     private String scheduleId;
     private boolean scheduleHasBeenInitialized;
-    private IceProperties.SupplementalTextMode supplementalTextMode;
 
     /**
      * Initialize the Immunization Schedule. Throws an IllegalArgumentException if any data (including supporting data) is improperly specified. Throws an
@@ -65,8 +70,7 @@ public class Schedule
      * @param pKnowledgeModules The CDS versions supported by this schedule
      */
     public Schedule(final String pScheduleId, final String pCommonLogicModule, final List<String> pKnowledgeModules,
-            final SupportingDataService supportingDataService, final IceProperties.SupplementalTextMode supplementalTextMode)
-            throws IllegalArgumentException, InconsistentConfigurationException
+            final SupportingDataService supportingDataService) throws IllegalArgumentException, InconsistentConfigurationException
     {
         final String _METHODNAME = "ScheduleImpl(): ";
 
@@ -83,8 +87,6 @@ public class Schedule
         // Initialize the supporting data for the common logic and knowledge modules specified and available
         this.iceSupportingDataConfiguration =
                 new ICESupportingDataConfiguration(pCommonLogicModule, pKnowledgeModules, supportingDataService);
-
-        this.supplementalTextMode = supplementalTextMode;
 
         // Log initialization of Schedule
         log.debug(_METHODNAME + "Completed Initialization of Schedule: {}", this.scheduleId);
@@ -253,19 +255,6 @@ public class Schedule
                 .sum();
     }
 
-    // Get a List of all Seasons supported by this Schedule excluding vaccine group exclusions
-    public List<Season> getSeasonsExcludingVaccineGroupExclusions(final List<String> vgExclusions)
-    {
-        if (ObjectUtils.isEmpty(vgExclusions))
-            return getAllSeasons();
-
-        return iceSupportingDataConfiguration.getSupportedSeasons()
-                .getCopyOfAllSeasons()
-                .stream()
-                .filter(lSeason -> !vgExclusions.contains(lSeason.getVaccineGroup()))
-                .toList();
-    }
-
     // Get a List of all SeriesRules supported by this Schedule excluding vaccine group exclusions
     public List<SeriesRules> getSeriesRulesExcludingVaccineGroupExclusions(final List<String> vgExclusions)
     {
@@ -285,10 +274,58 @@ public class Schedule
         return this.iceSupportingDataConfiguration.getSupportedSeries().getCopyOfAllSeriesRules();
     }
 
-    // Get a list of all SeriesRules supported by this Schedule.
+    /**
+     * Returns copies of every season materialized at startup, including the generated annual seasons. Evaluations use
+     * {@link #createSeasonalConfiguration}, which selects the subset of these seasons that a request needs.
+     */
     public List<Season> getAllSeasons()
     {
         return this.iceSupportingDataConfiguration.getSupportedSeasons().getCopyOfAllSeasons();
+    }
+
+    /**
+     * Prepare request-owned series and seasons. Each annual seasonal vaccine group receives the seasons covering the
+     * evaluation date and the administrations of vaccines targeting that group. The season list of each returned series copy
+     * is replaced with the request's seasons associated with that series.
+     */
+    public SeasonalConfiguration createSeasonalConfiguration(final LocalDate evaluationDate,
+            final Collection<SubstanceAdministrationEvent> administrations, final Collection<ImmunizationConcept> immunizations,
+            final List<String> exclusions)
+    {
+        final List<String> groupExclusions = ObjectUtils.isEmpty(exclusions) ? List.of() : exclusions;
+        final List<SeriesRules> series = getSeriesRulesExcludingVaccineGroupExclusions(groupExclusions);
+
+        final Map<String, LocalDate> administrationDates = new HashMap<>();
+        for (final SubstanceAdministrationEvent administration : administrations)
+            Optional.ofNullable(administration.getAdministrationTimeInterval())
+                    .map(ICELogicHelper::extractSingularDateValueFromIVLDate)
+                    .ifPresent(date -> administrationDates.put(administration.getId(), date));
+        final Map<String, List<LocalDate>> datesByVaccineGroup = new HashMap<>();
+        series.stream()
+                .map(SeriesRules::getVaccineGroup)
+                .filter(SupportedSeasons::supportsImplicitSeasons)
+                .distinct()
+                .forEach(vaccineGroup ->
+                {
+                    final Collection<String> diseases = getDiseasesTargetedByVaccineGroup(vaccineGroup);
+                    datesByVaccineGroup.put(vaccineGroup, immunizations.stream()
+                            .filter(immunization -> administrationDates.containsKey(immunization.getConceptTargetId()))
+                            .filter(immunization -> vaccineTargetsOneOrMoreOfSpecifiedDiseases(
+                                    getVaccineByCdsConceptValue(immunization.getOpenCdsConceptCode()), diseases))
+                            .map(immunization -> administrationDates.get(immunization.getConceptTargetId()))
+                            .toList());
+                });
+
+        final SupportedSeasons supportedSeasons = iceSupportingDataConfiguration.getSupportedSeasons();
+        final SupportedSeasons seasons = supportedSeasons.copyForEvaluation(evaluationDate, datesByVaccineGroup, groupExclusions);
+        for (final SeriesRules seriesRules : series)
+        {
+            final List<Season> associated = seasons.getSeasonsAssociatedWith(seriesRules.getSeasons());
+            seriesRules.getSeasons().clear();
+            seriesRules.getSeasons().addAll(associated);
+        }
+        return new SeasonalConfiguration(series, seasons.getCopyOfAllSeasons(),
+                supportedSeasons.getFirstExplicitSeasonStartDates());
     }
 
     /**

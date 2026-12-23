@@ -3,6 +3,7 @@ package org.cdsframework.ice.api;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,6 +12,7 @@ import org.cdsframework.fhir.ParametersParameter;
 import org.cdsframework.ice.service.conversion.VmrConversionComponent;
 import org.junit.jupiter.api.Test;
 import org.omg.dss.EvaluateAtSpecifiedTime;
+import org.opencds.common.structures.RequestProtocol;
 import org.opencds.dss.evaluate.Evaluation;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -46,7 +48,7 @@ class ImmDsForecastControllerTest
                 .build();
 
         when(vmrConversionComponent.convertImmDsToEvaluateAtSpecifiedTime(request)).thenReturn(evaluateAtSpecifiedTime);
-        when(evaluationService.evaluateAtSpecifiedTime(any(), any(), any())).thenReturn(null);
+        when(evaluationService.evaluateAtSpecifiedTime(any(), any(), any(), eq(RequestProtocol.FHIR))).thenReturn(null);
         when(vmrConversionComponent.convertImmDsToParametersResponse(any(), any(), any())).thenReturn(response);
 
         assertSame(response, controller.immDsForecast(request));

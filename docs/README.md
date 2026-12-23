@@ -11,9 +11,8 @@ R6)**. The guides below document each interface and how to move between them.
 ## Getting Started
 
 - [Download ICE](https://downloads.cdsframework.org/)
-- [Installation](../README.md#installation)
-- [Building ICE](../README.md#building-from-source)
-- [Running ICE](../README.md#running-ice)
+- [Installation and Deployment](installation.md)
+- [Building from Source](building.md)
 
 ## Implementation
 

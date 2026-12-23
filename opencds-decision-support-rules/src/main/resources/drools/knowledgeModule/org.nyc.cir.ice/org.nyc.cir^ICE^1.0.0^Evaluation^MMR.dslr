@@ -1,6 +1,5 @@
 package knowledgeModule.org.nyc.cir.ice;
 
-import org.opencds.vmr.v1_0.internal.datatypes.CD;
 import org.opencds.vmr.v1_0.internal.EvalTime;
 import org.opencds.vmr.v1_0.internal.EvaluatedPerson;
 import org.cdsframework.ice.service.DiseaseImmunity;
@@ -21,7 +20,7 @@ expander ../../knowledgeCommon/org.cdsframework.ice/org.cdsframework^ICE^1.0.0.d
  * evaluate as Accepted with reason code OUTSIDE_ROUTINE_SERIES. (CVX 94 is not included in this special rule.2) Use the series
  * table for intervals for target dose 1.3
  */
-rule "MMR: If a CVX 03, CVX 04, or CVX 05 is administered at >= 6 months-4 days and < the absolute minimum age (i.e., < 1 year-4 days), evaluate as Accepted with reason code OUTSIDE_ROUTINE_SERIES"
+rule "MMR: If a CVX 03, CVX 04, or CVX 05 is administered at >= 6 months-4 days and < the absolute minimum age (i.e., < 1 year-4 days), evaluate as Accepted with reason codes OUTSIDE_ROUTINE_SERIES and SUPPLEMENTAL_TEXT"
 	dialect "mvel"
 	ruleflow-group "HistoryEvaluation^customEvaluationRule"
 	activation-group "doseAgeCheck"
@@ -40,6 +39,7 @@ rule "MMR: If a CVX 03, CVX 04, or CVX 05 is administered at >= 6 months-4 days 
 		Confirm elapsed time between $dtBirthDate and $currentShotDate >= "6m-4d"
 	then
 		Include the reason for shot $currentShot Accepted due to "Shot Administered Outside of a Routine Series"
+		Include supplemental text "SUPPLEMENTAL_EVALUATION_REASON_CONCEPT.MMR_OUTSIDE_ROUTINE_SERIES" for accepted shot $currentShot
 		Record that this dose rule was processed for the TargetDose $currentShot
 		Log that this dose rule fired for the dose $currentShot in the Series $associatedTargetSeries
 end

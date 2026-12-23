@@ -84,7 +84,7 @@ rule "HistoryEvaluationValidationFailure: Return controlled validation error res
 	when
 		$validationState : HistoryEvaluationValidationState(validationStatus == ValidationStatus.FAILED, controlledErrorResponseGenerated == false)
 	then
-		PayloadHelper payloadHelper = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact));
+		PayloadHelper payloadHelper = new PayloadHelper(schedule, drools, namedObjects, Boolean.TRUE.equals(outputSupplementalText), Boolean.TRUE.equals(outputScheduleAuthorities), Boolean.TRUE.equals(outputVaccineGroupRulesArtifact), supplementalTextMode);
 		payloadHelper.outputOtherImmRecommendationSubstanceAdministrationProposal(focalPersonId, iceVersion);
 		modify($validationState) {
 			setControlledErrorResponseGenerated(true)

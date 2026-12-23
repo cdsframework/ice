@@ -1,6 +1,6 @@
 cds-engine:
   knowledge-base-definition-map:
-    '[https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0]':
+    '[https://terminology.cdsframework.org/PlanDefinition/ice-forecast]':
       plan-definitions:
         MEN_BF_HBP_3_DOSE_SERIES:
           resource-type: PlanDefinition
@@ -60,8 +60,6 @@ cds-engine:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '162'
                             version: CVX
-                            display: Meningococcal B FHbp, recombinant
-                        text: Meningococcal B FHbp, recombinant
                     - url: preferred
                       value-boolean: true
                 - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-vaccine
@@ -72,10 +70,6 @@ cds-engine:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '316'
                             version: CVX
-                            display: Meningococcal polysaccharide (MenACWY-TT conjugate),
-                              (MenB), PF
-                        text: Meningococcal polysaccharide (MenACWY-TT conjugate), (MenB),
-                          PF
                     - url: preferred
                       value-boolean: true
             - id: dose-2
@@ -91,8 +85,6 @@ cds-engine:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '162'
                             version: CVX
-                            display: Meningococcal B FHbp, recombinant
-                        text: Meningococcal B FHbp, recombinant
                     - url: preferred
                       value-boolean: true
                 # this can only be valid if dose 2 was administered at least 6 months - 4 days from (valid) dose 1 only, not the previous shot
@@ -104,8 +96,6 @@ cds-engine:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '164'
                             version: CVX
-                            display: Meningococcal B, NOS
-                        text: Meningococcal B, NOS
                     - url: preferred
                       value-boolean: true
                 - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-vaccine
@@ -116,10 +106,6 @@ cds-engine:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '316'
                             version: CVX
-                            display: Meningococcal polysaccharide (MenACWY-TT conjugate),
-                              (MenB), PF
-                        text: Meningococcal polysaccharide (MenACWY-TT conjugate), (MenB),
-                          PF
                     - url: preferred
                       value-boolean: true
               related-action:
@@ -149,8 +135,6 @@ cds-engine:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '162'
                             version: CVX
-                            display: Meningococcal B FHbp, recombinant
-                        text: Meningococcal B FHbp, recombinant
                     - url: preferred
                       value-boolean: true
                 - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-vaccine
@@ -161,8 +145,6 @@ cds-engine:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '164'
                             version: CVX
-                            display: Meningococcal B, NOS
-                        text: Meningococcal B, NOS
                     - url: preferred
                       value-boolean: true
                 - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-vaccine
@@ -173,10 +155,6 @@ cds-engine:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '316'
                             version: CVX
-                            display: Meningococcal polysaccharide (MenACWY-TT conjugate),
-                              (MenB), PF
-                        text: Meningococcal polysaccharide (MenACWY-TT conjugate), (MenB),
-                          PF
                     - url: preferred
                       value-boolean: true
               related-action:
@@ -191,3 +169,14 @@ cds-engine:
                           value-string: 4m
                         - url: earliestRecommendedInterval
                           value-string: 4m
+                - action-id: dose-1
+                  relationship: after-end
+                  extension:
+                    - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-interval-constraint
+                      extension:
+                        - url: absoluteMinimumInterval
+                          value-string: 0d
+                        - url: minimumInterval
+                          value-string: 6m
+                        - url: earliestRecommendedInterval
+                          value-string: 6m

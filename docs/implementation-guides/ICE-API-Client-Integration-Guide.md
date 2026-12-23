@@ -34,7 +34,7 @@ Supporting-data operations:
 - `GET /cds/supporting-data/series`
 - `GET /cds/supporting-data/series-plan-definition`
 - `GET /cds/supporting-data/seasons`
-- `GET /cds/supporting-data/module-plan-definitions`
+- `GET /cds/supporting-data/knowledge-base-plan-definitions`
 - `GET /cds/supporting-data/diseases`
 - `GET /cds/supporting-data/code-system`
 
@@ -51,7 +51,10 @@ Observed contract characteristics:
 - Forecast content types are `application/json` and `application/fhir+json`.
 - Supporting-data endpoints return normal JSON and are good candidates for OpenAPI-based DTO generation.
 - The OpenAPI document does not define a security scheme.
-- Forecast business errors are returned in the response body as `operationOutcome`; do not rely on HTTP status alone.
+- Every forecast response contains `operationOutcome`; classify it by issue severity. A successful forecast includes an
+  `information` issue and any `warning` issues, such as an omitted unsupported contextual condition, alongside its forecast
+  resources. A handled forecast error returns an `error` issue and may omit forecast resources. Do not rely on HTTP status
+  alone.
 - `/cds/supporting-data/series-plan-definition` returns a JSON array of `PlanDefinition` resources.
 
 ## 2. Recommended Integration Strategy
@@ -99,7 +102,8 @@ Regardless of language, the clean object split is:
 
 - `PlanDefinition`
 - `CodeSystem`
-- `Collection<PlanDefinition>` for `/cds/supporting-data/series-plan-definition` and `/cds/supporting-data/module-plan-definitions`
+- `Collection<PlanDefinition>` for `/cds/supporting-data/series-plan-definition` and
+  `/cds/supporting-data/knowledge-base-plan-definitions`
 
 ### FHIR subset to model if you do not use a FHIR SDK
 
@@ -219,7 +223,9 @@ Your parser should:
 
 - iterate the top-level `parameter[]` entries
 - dispatch by `parameter.name`
-- treat `operationOutcome` as an application-level failure even when HTTP status is `200`
+- treat an `operationOutcome` issue with severity `error` or `fatal` as an application-level failure, even when HTTP status
+  is `200`
+- keep the forecast when issues are only `information` or `warning`, and surface warnings to the caller
 
 ## 6. Spring Boot
 
@@ -245,7 +251,7 @@ For Spring Boot, I would use:
 ```yaml
 ice:
   base-url: https://ice-service-development.cdsframework.org
-  knowledge-base: https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0
+  knowledge-base: https://terminology.cdsframework.org/PlanDefinition/ice-forecast|latest
 ```
 
 ### Client bean
@@ -300,10 +306,18 @@ Use generated models for:
 - `/cds/supporting-data/vaccine-groups`
 - `/cds/supporting-data/series`
 - `/cds/supporting-data/seasons`
-- `/cds/supporting-data/module-plan-definitions`
+- `/cds/supporting-data/knowledge-base-plan-definitions`
 - `/cds/supporting-data/diseases`
 - `/cds/supporting-data/code-system`
 - `/cds/supporting-data/series-plan-definition`
+
+The vaccine endpoint returns the CDC CVX short description as each concept's `display`. When present, `customName` carries
+the curated ICE label. The string property `brandName` repeats once for each active US trade name
+that the CDC maps to an active CVX code, using the CDC's spelling; it is absent for inactive and non-US codes. Use product-specific
+data to identify the brand administered. A missing `brandName` does not indicate whether ICE supports the code.
+
+Nested CVX codings, such as `vaccineComponent` and `conflictingVaccine` values, carry only a code and system. Look up their
+display in the same code system.
 
 ### Best Spring Boot boundary
 
@@ -370,12 +384,12 @@ class IceClient:
         body = response.json()
         return parse_forecast_response(body)
 
-    def get_vaccines(self, module_canonical: str, module_version: str) -> dict:
+    def get_vaccines(self, knowledge_base_canonical: str, knowledge_base_version: str) -> dict:
         response = self._client.get(
             "/cds/supporting-data/vaccines",
             params={
-                "moduleCanonical": module_canonical,
-                "moduleVersion": module_version,
+                "knowledgeBaseCanonical": knowledge_base_canonical,
+                "knowledgeBaseVersion": knowledge_base_version,
             },
         )
         response.raise_for_status()
@@ -489,7 +503,7 @@ Exactly like Java and Python:
 
 - iterate the top-level `parameter[]` entries
 - branch by each parameter's `name`
-- surface `operationOutcome` as a typed error/result object
+- surface `operationOutcome` issues as typed results, failing only on `error` or `fatal` severity
 
 ## 9. Practical Data-Object Decisions
 
@@ -519,22 +533,23 @@ In all four stacks, keep the public client API small:
 
 ```text
 forecast(patient, assessmentDate, knowledgeBase, immunizations, observations)
-getVaccines(moduleCanonical, moduleVersion)
-getVaccineGroups(moduleCanonical, moduleVersion)
-getSeries(moduleCanonical, moduleVersion)
-getSeriesPlanDefinitions(moduleCanonical, moduleVersion)
-getSeasons(moduleCanonical, moduleVersion)
-getModulePlanDefinitions()
-getDiseases(moduleCanonical, moduleVersion)
-getCodeSystem(moduleCanonical, moduleVersion, name)
+getVaccines(knowledgeBaseCanonical, knowledgeBaseVersion)
+getVaccineGroups(knowledgeBaseCanonical, knowledgeBaseVersion)
+getSeries(knowledgeBaseCanonical, knowledgeBaseVersion)
+getSeriesPlanDefinitions(knowledgeBaseCanonical, knowledgeBaseVersion)
+getSeasons(knowledgeBaseCanonical, knowledgeBaseVersion)
+getKnowledgeBasePlanDefinitions()
+getDiseases(knowledgeBaseCanonical, knowledgeBaseVersion)
+getCodeSystem(knowledgeBaseCanonical, knowledgeBaseVersion, name)
 ```
 
 Build the FHIR `Parameters` envelope internally. The forecast request must
 include the required `knowledgeBase` canonical value. Do not force downstream
 callers to assemble raw `parameter[]` arrays themselves. The
-`moduleCanonical`/`moduleVersion` arguments shown for supporting-data methods
-are supporting-data query parameters; they are not the old forecast request
-`module` parameter.
+`knowledgeBaseCanonical`/`knowledgeBaseVersion` arguments shown for
+supporting-data methods are separate query parameters. Send the canonical URL
+without a pipe or version suffix in `knowledgeBaseCanonical`. Send `latest`
+or the exact engine version in `knowledgeBaseVersion`.
 
 ## 11. Notes for vMR Migration
 
@@ -548,10 +563,9 @@ concept in the forecast output. Under the FHIR contract, disease targeting is re
 
 Those `targetDisease` values are arrays of disease `CodeableConcept` values, with one concept per disease.
 MMR and DTP each contain three entries, MR and DT contain two, and single-disease evaluations contain one entry.
-Evaluations use the evaluated component CVX `diseaseImmunity` assignments in `supportedVaccines.yml`;
-recommendations use vaccine-group assignments. When an implementation needs to group
-FHIR evaluations or recommendations by the SOAP/vMR vaccine group, or compare FHIR output to vMR output during A/B testing, it
-must normalize disease indicators back to vaccine groups.
+Evaluations use the component CVX `diseaseImmunity` assignments in `supportedVaccines.yml` and fall back to the vaccine
+group if the component has no mapped diseases. Recommendations use vaccine-group assignments.
+To compare FHIR results with SOAP/vMR results, map disease indicators back to vaccine groups.
 
 The supported SNOMED CT codings for `targetDisease` are listed in [Target Diseases](../reference/target-diseases.md).
 
@@ -665,15 +679,17 @@ data.
 ## 12. Integration Caveats to Capture in Code
 
 - Accept both `application/json` and `application/fhir+json`.
-- Always inspect the response body for `operationOutcome`.
-- Keep supporting-data `moduleCanonical` and `moduleVersion` query values
-  configurable. The forecast request uses required `knowledgeBase` instead.
+- Always inspect `operationOutcome` issue severities; its presence alone does not indicate failure.
+- Keep supporting-data `knowledgeBaseCanonical` and `knowledgeBaseVersion`
+  query values configurable, with version `latest`. The forecast request uses
+  required `knowledgeBase` instead.
 - Patch the generated type for `/cds/supporting-data/series-plan-definition` to a `PlanDefinition` collection if the generator still
   treats it as a non-array type.
 - Add contract tests that deserialize:
     - one successful forecast response
-    - one forecast response containing `operationOutcome`
-    - one `/cds/supporting-data/module-plan-definitions` response
+    - one successful forecast response with a `warning` issue
+    - one forecast error response with an `error` issue
+    - one `/cds/supporting-data/knowledge-base-plan-definitions` response
     - one `/cds/supporting-data/series-plan-definition` response
 
 ## 13. Bottom Line

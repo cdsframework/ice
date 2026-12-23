@@ -1,12 +1,17 @@
 package org.opencds.vmr.v1_0.mappings.mappers;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+
 import org.opencds.common.exceptions.DataFormatException;
 import org.opencds.common.exceptions.ImproperUsageException;
 import org.opencds.common.exceptions.InvalidDataException;
 import org.opencds.vmr.v1_0.internal.SubstanceAdministrationEvent;
+import org.opencds.vmr.v1_0.internal.datatypes.IVLDate;
 import org.opencds.vmr.v1_0.mappings.in.FactLists;
 import org.opencds.vmr.v1_0.mappings.out.structures.OrganizedResults;
 import org.opencds.vmr.v1_0.mappings.utilities.MappingUtility;
+import org.opencds.vmr.v1_0.schema.IVLTS;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -35,9 +40,16 @@ public class SubstanceAdministrationEventMapper extends SubstanceAdministrationB
 
         if (source.getDoseNumber() != null)
             target.setDoseNumber(MappingUtility.iNT2INTInternal(source.getDoseNumber()));
-        if (source.getAdministrationTimeInterval() != null)
+        final IVLTS administrationTime = source.getAdministrationTimeInterval();
+        if (administrationTime != null)
+        {
             target.setAdministrationTimeInterval(
-                    MappingUtility.iVLTS2IVLDateInternal(source.getAdministrationTimeInterval(), factLists.getParsedDatesCache()));
+                    MappingUtility.iVLTS2IVLDateInternal(administrationTime, factLists.getParsedDatesCache()));
+
+            final IVLTS explicitTimestamps = MappingUtility.formatExplicitTimestamps(administrationTime);
+            target.setAdministrationLowTimestamp(explicitTimestamps.getLow());
+            target.setAdministrationHighTimestamp(explicitTimestamps.getHigh());
+        }
         if (source.getDocumentationTime() != null)
             target.setDocumentationTime(
                     MappingUtility.iVLTS2IVLDateInternal(source.getDocumentationTime(), factLists.getParsedDatesCache()));
@@ -77,7 +89,24 @@ public class SubstanceAdministrationEventMapper extends SubstanceAdministrationB
         if (source.getDoseNumber() != null)
             target.setDoseNumber(MappingUtility.iNTInternal2INT(source.getDoseNumber()));
         if (source.getAdministrationTimeInterval() != null)
-            target.setAdministrationTimeInterval(MappingUtility.iVLDateInternal2IVLTS(source.getAdministrationTimeInterval()));
+        {
+            final IVLDate interval = source.getAdministrationTimeInterval();
+            final IVLTS administrationTime = MappingUtility.iVLDateInternal2IVLTS(interval);
+            final String lowTimestamp = source.getAdministrationLowTimestamp();
+            final String highTimestamp = source.getAdministrationHighTimestamp();
+            final boolean restoreLow = namesDate(lowTimestamp, interval.getLow());
+            final boolean restoreHigh = namesDate(highTimestamp, interval.getHigh());
+            final String outputLow = restoreLow ? lowTimestamp : administrationTime.getLow();
+            final String outputHigh = restoreHigh ? highTimestamp : administrationTime.getHigh();
+
+            // If combining a restored timestamp with a date-only bound reverses the interval, retain date-only output.
+            if (restoreLow == restoreHigh || !MappingUtility.isTimestampIntervalReversed(outputLow, outputHigh))
+            {
+                administrationTime.setLow(outputLow);
+                administrationTime.setHigh(outputHigh);
+            }
+            target.setAdministrationTimeInterval(administrationTime);
+        }
         if (source.getDocumentationTime() != null)
             target.setDocumentationTime(MappingUtility.iVLDateInternal2IVLTS(source.getDocumentationTime()));
         if (source.getInformationAttestationType() != null)
@@ -95,5 +124,11 @@ public class SubstanceAdministrationEventMapper extends SubstanceAdministrationB
         }
 
         return target;
+    }
+
+    // A stored timestamp applies only while it still names the date of the bound it came from.
+    private static boolean namesDate(final String timestamp, final LocalDate date)
+    {
+        return timestamp != null && date != null && timestamp.startsWith(date.format(DateTimeFormatter.BASIC_ISO_DATE));
     }
 }

@@ -41,7 +41,7 @@ rule "Duplicate Shots/Same Day Hib: If one of the shots is a non-combination vac
 		$tdother : TargetDose(associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.HIB", this != $td, hasBeenEvaluated == true, administrationDate == $td.administrationDate, status == DoseStatus.VALID,
 			isDoseStatusOverridden() == false, vaccineComponent.isUnspecifiedFormulation() == false, vaccineComponent.cdsConceptName != "VACCINE_CVX_49",
 			isDuplicateShotSameDayCheckCompleted() == false || $td.isDuplicateShotSameDayCheckCompleted() == false)
-        $ts : TargetSeries(this == $tdother.associatedTargetSeries)
+        $ts : TargetSeries(this == $td.associatedTargetSeries)
 	then
 		modify($td) {
 			setStatus(DoseStatus.INVALID),
@@ -74,7 +74,7 @@ rule "Duplicate Shots/Same Day Hib: If one of the shots is a combination vaccine
 		$tdother : TargetDose(associatedTargetSeries.vaccineGroup == "VACCINE_GROUP_CONCEPT.HIB", this != $td, hasBeenEvaluated == true, administrationDate == $td.administrationDate, status == DoseStatus.VALID,
 			isDoseStatusOverridden() == false, administeredVaccine.isCombinationVaccine() == true, vaccineComponent.isUnspecifiedFormulation() == false, vaccineComponent.cdsConceptName != "VACCINE_CVX_49",
 			isDuplicateShotSameDayCheckCompleted() == false || $td.isDuplicateShotSameDayCheckCompleted() == false)
-        $ts : TargetSeries(this == $tdother.associatedTargetSeries)
+        $ts : TargetSeries(this == $td.associatedTargetSeries)
 	then
 		modify($td) {
 			setStatus(DoseStatus.INVALID),

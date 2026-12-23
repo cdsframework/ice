@@ -14,7 +14,6 @@ import org.cdsframework.ice.service.ICEFactTypeFinding;
 import org.cdsframework.ice.service.ICELogicHelper;
 import org.cdsframework.ice.service.Recommendation;
 import org.cdsframework.ice.service.RecommendationStatus;
-import org.cdsframework.ice.service.Schedule;
 import org.cdsframework.ice.service.SeriesRules;
 import org.cdsframework.ice.supportingdatatmp.SupportedFactConcept;
 import org.cdsframework.ice.service.TargetDose;
@@ -45,7 +44,7 @@ rule "CandidateDosesIdentification: Initialize TargetDose in Meningococcal ACWY 
 		$sae : SubstanceAdministrationEvent(id == $ctid)
 		$s : SeriesRules($sseriesName : getSeriesName(), $vg : getVaccineGroup(), getVaccineGroup() == "VACCINE_GROUP_CONCEPT.MENINGOCOCCAL_ACWY" || getVaccineGroup() == "VACCINE_GROUP_CONCEPT.MENINGOCOCCAL_B",
 			vaccineIsAllowableInOneOrMoreDoseRules(schedule.getVaccineByCdsConceptValue($i.getOpenCdsConceptCode())))
-		$ts : TargetSeries(seriesName == $sseriesName, $tsid : targetSeriesIdentifier)
+		$ts : TargetSeries(seriesName == $sseriesName)
 		$tdit : TargetDoseInitializationTracker(shotAdministeredIsEligibleForInclusionInTargetSeries($i, $vg, $sae, $ts, schedule.getVaccineByCdsConceptValue($occ)) == true)
 	then
 		Vaccine administeredVaccine = schedule.getVaccineByCdsConceptValue($i.getOpenCdsConceptCode());
@@ -81,8 +80,7 @@ rule "CandidateDosesIdentification: Initialize Meningococcal B vaccines (CVX 162
 		        vaccineIsAllowableInOneOrMoreDoseRules(schedule.getVaccineByCdsConceptValue($i.getOpenCdsConceptCode()))
 		     )
 		$ts : TargetSeries(
-		        seriesName == $sseriesName,
-		        $tsid : targetSeriesIdentifier
+		        seriesName == $sseriesName
 		      )
 		$tdit : TargetDoseInitializationTracker(shotAdministeredIsEligibleForInclusionInTargetSeries($i, $vg, $sae, $ts, schedule.getVaccineByCdsConceptValue($occ)) == true)
 	then
@@ -106,7 +104,7 @@ rule "CandidateDosesIdentification: Initialize Meningococcal vaccine (CVX 316) i
 		$i : ImmunizationConcept($ctid : getConceptTargetId(), getOpenCdsConceptCode() == "VACCINE_CVX_316", $occ : getOpenCdsConceptCode())
 		$sae : SubstanceAdministrationEvent(id == $ctid, $saeAdminDate : getAdministrationTimeInterval())
 		$s : SeriesRules($sseriesName : getSeriesName(), $vg : getVaccineGroup(), getVaccineGroup() == "VACCINE_GROUP_CONCEPT.MENINGOCOCCAL_B")
-		$ts : TargetSeries(seriesName == $sseriesName, $tsid : targetSeriesIdentifier)
+		$ts : TargetSeries(seriesName == $sseriesName)
 		$tdit : TargetDoseInitializationTracker(shotAdministeredIsEligibleForInclusionInTargetSeries($i, $vg, $sae, $ts, schedule.getVaccineByCdsConceptValue($occ)) == true)
 		eval($tdit.isTargetDoseInitializedInSeries($sae, new VaccineComponent(new CdsConcept("VACCINE_CVX_162"), schedule.getDiseasesTargetedByVaccineGroup("VACCINE_GROUP_CONCEPT.MENINGOCOCCAL_B")), $ts) == false)
 
@@ -133,7 +131,7 @@ rule "CandidateDosesIdentification: Initialize Meningococcal vaccine (CVX 328) i
 		$i : ImmunizationConcept($ctid : getConceptTargetId(), getOpenCdsConceptCode() == "VACCINE_CVX_328", $occ : getOpenCdsConceptCode())
 		$sae : SubstanceAdministrationEvent(id == $ctid, $saeAdminDate : getAdministrationTimeInterval())
 		$s : SeriesRules($sseriesName : getSeriesName(), $vg : getVaccineGroup(), getVaccineGroup() == "VACCINE_GROUP_CONCEPT.MENINGOCOCCAL_B")
-		$ts : TargetSeries(seriesName == $sseriesName, $tsid : targetSeriesIdentifier)
+		$ts : TargetSeries(seriesName == $sseriesName)
 		$tdit : TargetDoseInitializationTracker(shotAdministeredIsEligibleForInclusionInTargetSeries($i, $vg, $sae, $ts, schedule.getVaccineByCdsConceptValue($occ)) == true)
 		eval($tdit.isTargetDoseInitializedInSeries($sae, new VaccineComponent(new CdsConcept("VACCINE_CVX_163"), schedule.getDiseasesTargetedByVaccineGroup("VACCINE_GROUP_CONCEPT.MENINGOCOCCAL_B")), $ts) == false)
 	then
@@ -160,7 +158,7 @@ rule "CandidateDosesIdentification: Initialize Meningococcal vaccines (CVX 114, 
 		$sae : SubstanceAdministrationEvent(id == $ctid, $saeAdminDate : getAdministrationTimeInterval())
 		$s : SeriesRules($sseriesName : getSeriesName(), $vg : getVaccineGroup(), getVaccineGroup() == "VACCINE_GROUP_CONCEPT.MENINGOCOCCAL_ACWY",
 			vaccineIsAllowableInOneOrMoreDoseRules(schedule.getVaccineByCdsConceptValue($i.getOpenCdsConceptCode())))
-		$ts : TargetSeries(seriesName == $sseriesName, $tsid : targetSeriesIdentifier)
+		$ts : TargetSeries(seriesName == $sseriesName)
 		$tdit : TargetDoseInitializationTracker(shotAdministeredIsEligibleForInclusionInTargetSeries($i, $vg, $sae, $ts, schedule.getVaccineByCdsConceptValue($occ)) == true)
 	then
 		Vaccine administeredVaccine = schedule.getVaccineByCdsConceptValue($i.getOpenCdsConceptCode());
@@ -183,7 +181,7 @@ rule "CandidateDosesIdentification: Initialize Meningococcal vaccine (CVX 316) i
 		$i : ImmunizationConcept($ctid : getConceptTargetId(), getOpenCdsConceptCode() == "VACCINE_CVX_316", $occ : getOpenCdsConceptCode())
 		$sae : SubstanceAdministrationEvent(id == $ctid, $saeAdminDate : getAdministrationTimeInterval())
 		$s : SeriesRules($sseriesName : getSeriesName(), $vg : getVaccineGroup(), getVaccineGroup() == "VACCINE_GROUP_CONCEPT.MENINGOCOCCAL_ACWY")
-		$ts : TargetSeries(seriesName == $sseriesName, $tsid : targetSeriesIdentifier)
+		$ts : TargetSeries(seriesName == $sseriesName)
 		$tdit : TargetDoseInitializationTracker(shotAdministeredIsEligibleForInclusionInTargetSeries($i, $vg, $sae, $ts, schedule.getVaccineByCdsConceptValue($occ)) == true)
 		eval($tdit.isTargetDoseInitializedInSeries($sae, new VaccineComponent(new CdsConcept("VACCINE_CVX_147"), schedule.getDiseasesTargetedByVaccineGroup("VACCINE_GROUP_CONCEPT.MENINGOCOCCAL_ACWY")), $ts) == false)
 	then
@@ -209,7 +207,7 @@ rule "CandidateDosesIdentification: Initialize Meningococcal vaccine (CVX 328) i
 		$i : ImmunizationConcept($ctid : getConceptTargetId(), getOpenCdsConceptCode() == "VACCINE_CVX_328", $occ : getOpenCdsConceptCode())
 		$sae : SubstanceAdministrationEvent(id == $ctid, $saeAdminDate : getAdministrationTimeInterval())
 		$s : SeriesRules($sseriesName : getSeriesName(), $vg : getVaccineGroup(), getVaccineGroup() == "VACCINE_GROUP_CONCEPT.MENINGOCOCCAL_ACWY")
-		$ts : TargetSeries(seriesName == $sseriesName, $tsid : targetSeriesIdentifier)
+		$ts : TargetSeries(seriesName == $sseriesName)
 		$tdit : TargetDoseInitializationTracker(shotAdministeredIsEligibleForInclusionInTargetSeries($i, $vg, $sae, $ts, schedule.getVaccineByCdsConceptValue($occ)) == true)
 		eval($tdit.isTargetDoseInitializedInSeries($sae, new VaccineComponent(new CdsConcept("VACCINE_CVX_136"), schedule.getDiseasesTargetedByVaccineGroup("VACCINE_GROUP_CONCEPT.MENINGOCOCCAL_ACWY")), $ts) == false)
 	then
@@ -235,7 +233,7 @@ rule "CandidateDosesIdentification: Initialize DTP-related DT component (CVX 28)
 		$sae : SubstanceAdministrationEvent(id == $ctid, $saeAdminDate : getAdministrationTimeInterval(),
 			$shotDate : ICELogicHelper.extractSingularDateValueFromIVLDate(getAdministrationTimeInterval()))
 		$s : SeriesRules($sseriesName : getSeriesName(), $vg : getVaccineGroup(), getVaccineGroup() == "VACCINE_GROUP_CONCEPT.DTP")
-		$ts : TargetSeries(seriesName == $sseriesName, $tsid : targetSeriesIdentifier)
+		$ts : TargetSeries(seriesName == $sseriesName)
 		$tdit : TargetDoseInitializationTracker(shotAdministeredIsEligibleForInclusionInTargetSeries($i, $vg, $sae, $ts, schedule.getVaccineByCdsConceptValue($occ), "VACCINE_CVX_107") == true)
 		eval($shotDate != null && !$shotDate.isBefore(java.time.LocalDate.parse("2023-05-01")))
 		eval($tdit.isTargetDoseInitializedInSeries($sae, new VaccineComponent(new CdsConcept("VACCINE_CVX_107"), schedule.getDiseasesTargetedByVaccineGroup("VACCINE_GROUP_CONCEPT.DTP")), $ts) == false)

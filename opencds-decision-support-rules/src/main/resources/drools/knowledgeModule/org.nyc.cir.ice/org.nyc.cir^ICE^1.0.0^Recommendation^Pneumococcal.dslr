@@ -10,11 +10,9 @@ import org.cdsframework.ice.service.ICEFactTypeFinding;
 import org.cdsframework.ice.service.ICELogicHelper;
 import org.cdsframework.ice.service.Recommendation;
 import org.cdsframework.ice.service.RecommendationStatus;
-import org.cdsframework.ice.service.Schedule;
 import org.cdsframework.ice.service.SeriesRules;
 import org.cdsframework.ice.service.TargetDose;
 import org.cdsframework.ice.service.TargetSeries;
-import org.cdsframework.ice.supportingdata.BaseDataRecommendationReason;
 import org.cdsframework.ice.supportingdatatmp.SupportedFactConcept;
 import org.cdsframework.ice.util.TimePeriod;
 import org.cdsframework.ice.util.TimePeriod.DurationType;
@@ -166,11 +164,11 @@ end
 /**
  * If a patient >= 65 years of age, has completed the series with >= 1 dose of PCV13 (but not PCV15, PCV20, or PCV21 dose)
  * administered at any age, and >= 1 dose of PPSV23 administered >=65 years of age, and there are no PCV15, PCV20, or PCV21 shots on
- * record, the recommendation is Conditional, with recommendation reasons COMPLETE, CLINICAL_PATIENT_DISCRETION and
+ * record, the recommendation is Conditional, with recommendation reasons CLINICAL_PATIENT_DISCRETION and
  * SUPPLEMENTAL_TEXT; Descriptive Text: "Consider administering PCV20 or PCV21 based on Shared Clinical Decision-Making (SCDM), at
  * least 5 years after the most recent dose of pneumococcal vaccine."
  */
-rule "Pneumococcal Adult: If a patient >= 65 years of age, has completed the series with >= 1 dose of PCV13 administered at any age, and >= 1 dose of PPSV23 administered >=65 years of age, and there are no PCV15, PCV20, or PCV21 shots on record, recommendation is Conditional with reason codes COMPLETE, CLINICAL_PATIENT_DISCRETION, and SUPPLEMENTAL_TEXT."
+rule "Pneumococcal Adult: If a patient >= 65 years of age, has completed the series with >= 1 dose of PCV13 administered at any age, and >= 1 dose of PPSV23 administered >=65 years of age, and there are no PCV15, PCV20, or PCV21 shots on record, recommendation is Conditional with reason codes CLINICAL_PATIENT_DISCRETION and SUPPLEMENTAL_TEXT."
 	dialect "mvel"
 	ruleflow-group "RecommendationForecast^postCustomRecommendationCheck"
 	no-loop true

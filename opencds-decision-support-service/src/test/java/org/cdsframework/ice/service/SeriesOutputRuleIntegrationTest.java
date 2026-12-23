@@ -41,7 +41,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 @SpringBootTest(
-        properties = { "ice.vaccine-group-inclusions=ZOSTER,INFLUENZA,PNEUMOCOCCAL,HEP_A,HEP_B", "ice.vaccine-group-exclusions=" })
+        properties = { "ice.vaccine-group-inclusions=ZOSTER,INFLUENZA,PNEUMOCOCCAL,HEP_A,HEP_B,RSV", "ice.vaccine-group-exclusions=" })
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class SeriesOutputRuleIntegrationTest
 {
@@ -53,6 +53,7 @@ class SeriesOutputRuleIntegrationTest
 
     private static final String INFLUENZA_CVX = "140";
     private static final String INFLUENZA_VACCINE_GROUP = "800";
+    private static final String RSV_VACCINE_GROUP = "875";
     private static final String SELECTION_CONTEXT_URL =
             "https://terminology.cdsframework.org/ice/StructureDefinition/immunization-selection-context";
 
@@ -226,7 +227,8 @@ class SeriesOutputRuleIntegrationTest
             assertThat(evaluations.stream().anyMatch(evaluation -> evaluation.series() != null)).isEqualTo(flags.evaluations());
             assertThat(recommendations.stream().anyMatch(recommendation -> recommendation.series() != null)).isEqualTo(
                     flags.recommendations());
-            assertThat(recommendations.stream().anyMatch(recommendation -> recommendation.seriesDosesRemaining() != null)).isEqualTo(
+            assertThat(
+                    recommendations.stream().anyMatch(recommendation -> recommendation.seriesDosesRemaining() != null)).isEqualTo(
                     flags.doses());
             if (!flags.evaluations())
                 assertThat(evaluations).allMatch(evaluation -> evaluation.seriesDoses() == null);
@@ -235,9 +237,8 @@ class SeriesOutputRuleIntegrationTest
 
             final List<ImmunizationEvaluation> influenzaEvaluations =
                     evaluations.stream().filter(evaluation -> hasInfluenza(evaluation.targetDisease())).toList();
-            final List<ImmunizationRecommendationRecommendation> influenzaRecommendations = recommendations.stream()
-                    .filter(recommendation -> hasInfluenza(recommendation.targetDisease()))
-                    .toList();
+            final List<ImmunizationRecommendationRecommendation> influenzaRecommendations =
+                    recommendations.stream().filter(recommendation -> hasInfluenza(recommendation.targetDisease())).toList();
             assertThat(influenzaEvaluations).isNotEmpty();
             assertThat(influenzaRecommendations).isNotEmpty();
             assertThat(influenzaEvaluations).allMatch(evaluation -> (evaluation.series() != null) == flags.evaluations()
@@ -248,5 +249,92 @@ class SeriesOutputRuleIntegrationTest
                             && (recommendation.season() != null) == flags.recommendations()
                             && hasSelectionContext(recommendation.extension()) == flags.recommendations());
         }
+    }
+
+    @Test
+    void omitsSeasonForAdministrationBeforeTheSeasonOutputStartDate() throws Exception
+    {
+        properties.setOutputSeriesInformationForEvaluations(Optional.of(true));
+        properties.setOutputSeriesInformationForRecommendations(Optional.of(true));
+        final VmrConversionComponent converter =
+                new VmrConversionComponent(supportingData, properties, new FhirToVmrInputAdapter(supportingData),
+                        new SelectionContextExtensionBuilder(supportingData), new VaccineGroupRulesArtifactExtensionBuilder(),
+                        new ScheduleAuthorityExtensionBuilder());
+        final Parameters request = SeriesOutputTestFixture.request("2011-10-01");
+        final EvaluateAtSpecifiedTime input = converter.convertToEvaluateAtSpecifiedTime(request);
+        final EvaluationResponse evaluationResponse =
+                evaluationService.evaluateAtSpecifiedTime(input.getInteractionId(), input.getSpecifiedTime(),
+                        input.getEvaluationRequest());
+        final EvaluatedPerson.ClinicalStatements statements =
+                OpenCdsResponseAdapter.extractCdsOutputs(evaluationResponse).getFirst().getVmrOutput().getPatient()
+                        .getClinicalStatements();
+        final List<ObservationResult> influenzaEvaluationObservations = statements.getSubstanceAdministrationEvents()
+                .getSubstanceAdministrationEvent()
+                .stream()
+                .filter(event -> INFLUENZA_CVX.equals(event.getSubstance().getSubstanceCode().getCode()))
+                .flatMap(event -> observations(event.getRelatedClinicalStatement()))
+                .toList();
+        final List<ObservationResult> influenzaRecommendationObservations = statements.getSubstanceAdministrationProposals()
+                .getSubstanceAdministrationProposal()
+                .stream()
+                .filter(proposal -> INFLUENZA_VACCINE_GROUP.equals(proposal.getSubstance().getSubstanceCode().getCode()))
+                .flatMap(proposal -> observations(proposal.getRelatedClinicalStatement()))
+                .toList();
+
+        assertThat(hasObservation(influenzaEvaluationObservations, "SERIES_DISPLAY_OPTIONS")).isTrue();
+        assertThat(hasObservation(influenzaEvaluationObservations, "SEASON")).isFalse();
+        assertThat(hasObservation(influenzaRecommendationObservations, "SEASON")).isTrue();
+
+        final Parameters response = converter.convertToParametersResponse(evaluationResponse, request, LocalDateTime.now());
+        final List<ImmunizationEvaluation> influenzaEvaluations = response.parameter()
+                .stream()
+                .map(ParametersParameter::resource)
+                .filter(ImmunizationEvaluation.class::isInstance)
+                .map(ImmunizationEvaluation.class::cast)
+                .filter(evaluation -> hasInfluenza(evaluation.targetDisease()))
+                .toList();
+        assertThat(influenzaEvaluations).isNotEmpty()
+                .allMatch(evaluation -> evaluation.series() != null && evaluation.season() == null);
+    }
+
+    @Test
+    void reportsForecastSeasonForTheForecastDateRatherThanTheEvaluationDate() throws Exception
+    {
+        // Evaluated the day before the RSV season output start date, but forecast within the season
+        final List<ObservationResult> inSeason = rsvRecommendationObservations("2023-09-29", "2023-09-30");
+        assertThat(hasObservation(inSeason, "SERIES_DISPLAY_OPTIONS")).isTrue();
+        assertThat(hasObservation(inSeason, "SEASON")).isTrue();
+
+        // Evaluated and forecast before the RSV season output start date
+        final List<ObservationResult> beforeOutput = rsvRecommendationObservations("2022-11-01", "2022-11-02");
+        assertThat(hasObservation(beforeOutput, "SERIES_DISPLAY_OPTIONS")).isTrue();
+        assertThat(hasObservation(beforeOutput, "SEASON")).isFalse();
+    }
+
+    private List<ObservationResult> rsvRecommendationObservations(final String birthDate, final String assessmentDate)
+            throws Exception
+    {
+        properties.setOutputSeriesInformationForEvaluations(Optional.of(true));
+        properties.setOutputSeriesInformationForRecommendations(Optional.of(true));
+        final VmrConversionComponent converter =
+                new VmrConversionComponent(supportingData, properties, new FhirToVmrInputAdapter(supportingData),
+                        new SelectionContextExtensionBuilder(supportingData), new VaccineGroupRulesArtifactExtensionBuilder(),
+                        new ScheduleAuthorityExtensionBuilder());
+        final EvaluateAtSpecifiedTime input =
+                converter.convertToEvaluateAtSpecifiedTime(SeriesOutputTestFixture.infantRequest(birthDate, assessmentDate));
+        final EvaluationResponse evaluationResponse =
+                evaluationService.evaluateAtSpecifiedTime(input.getInteractionId(), input.getSpecifiedTime(),
+                        input.getEvaluationRequest());
+        final List<ObservationResult> observations =
+                OpenCdsResponseAdapter.extractCdsOutputs(evaluationResponse).getFirst().getVmrOutput().getPatient()
+                        .getClinicalStatements()
+                        .getSubstanceAdministrationProposals()
+                        .getSubstanceAdministrationProposal()
+                        .stream()
+                        .filter(proposal -> RSV_VACCINE_GROUP.equals(proposal.getSubstance().getSubstanceCode().getCode()))
+                        .flatMap(proposal -> observations(proposal.getRelatedClinicalStatement()))
+                        .toList();
+        assertThat(observations).isNotEmpty();
+        return observations;
     }
 }

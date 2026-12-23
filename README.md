@@ -24,86 +24,12 @@ This is a low-volume list and we do not share group members' e-mail addresses wi
 For ICE implementation details, configuration, supported code values, and API reference documentation, see the
 [ICE Technical Documentation](docs/README.md).
 
-## Requirements
+## Get Started
 
-This version of ICE **requires Java 25**. Prior versions of Java will not work.
-
-## Installation
-
-Download an ICE release from the [ICE Downloads page](https://downloads.cdsframework.org/). The page also links to Docker images
-and provides checksums for verifying downloads.
-
-For instructions on installing, configuring, and interacting with the service, see
-[Installing ICE](https://cdsframework.atlassian.net/wiki/spaces/ICE/pages/18972687/Installing+ICE).
-
-ICE can be run either as a standalone Spring Boot service or deployed to an Apache Tomcat instance.
-
-## Building from Source
-
-1. Edit `opencds-decision-support-service/src/main/resources/application.yml` to suit your installation, taking care to only modify
-   entries you're familiar with. If you are unsure, the configuration will work without any changes.
-
-2. Using Java 25 and the latest release of Maven 3.9, compile the software from the repository root:
-
-   ```bash
-   mvn clean install
-   ```
-
-## Running ICE
-
-ICE can be run standalone or deployed to Tomcat. It is recommended to allocate at least 2GB of memory regardless of the method
-chosen.
-
-The WAR file is built in `opencds-decision-support-service/target/`. Run each standalone command example below from
-`opencds-decision-support-service/`.
-
-### Option A: Deploying to Tomcat
-
-If running under Tomcat, it is recommended that at least 2GB of memory be allocated to a Tomcat 11 or Tomcat 10 instance.
-
-To install into Tomcat:
-
-1. Shut down Tomcat, if running
-2. Copy `opencds-decision-support-service/target/opencds-decision-support-service.war` to the Tomcat webapps directory
-3. Start Tomcat
-
-Logs are directed to `catalina.out`. We suggest configuring Tomcat to rotate and/or expunge logs at periodic intervals.
-
-### Option B: Standalone (Exploded WAR)
-
-This is the fastest standalone method, matching Tomcat performance. It extracts the WAR so that classes load directly from the
-filesystem rather than from nested archives inside the WAR.
-
-```bash
-mkdir -p ice-app && cd ice-app
-jar -xf ../target/opencds-decision-support-service.war
-java -Xms512m -Xmx2g org.springframework.boot.loader.launch.WarLauncher
-```
-
-Logs are directed to standard output by default. You can configure logging in `application.yml`.
-
-The standalone options (B, C, D) start on port 8080 by default. To change the port, add to `application.yml`, for example:
-
-```yaml
-server:
-  port: 9080
-```
-
-### Option C: Standalone (WAR directly) — Easy Setup, Slower Performance
-
-Running `java -jar` on the WAR file is simple, but is slower than Options A and B due to Spring Boot's nested archive class loading.
-
-```bash
-java -Xms512m -Xmx2g -jar target/opencds-decision-support-service.war
-```
-
-### Option D: Maven — Easy Setup, Slowest Performance
-
-Running via Maven is convenient during development but is the slowest option due to overhead.
-
-```bash
-MAVEN_OPTS="-Xms512m -Xmx2g" mvn spring-boot:run
-```
+- [Installation and Deployment](docs/installation.md) — System requirements, installation, and deployment options.
+- [Building from Source](docs/building.md) — Build and development instructions.
+- [Implementation Guides](docs/implementation-guides/_Implementation-overview.md) — Integrating with ICE.
+- [ICE Downloads](https://downloads.cdsframework.org/) — Prepackaged software releases.
 
 ## License
 

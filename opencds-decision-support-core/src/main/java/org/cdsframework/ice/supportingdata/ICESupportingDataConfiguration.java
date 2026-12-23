@@ -47,7 +47,6 @@ import org.cdsframework.cds.supportingdata.SupportedCdsLists;
 import org.cdsframework.fhir.CodeSystem;
 import org.cdsframework.fhir.CodeSystemConcept;
 import org.cdsframework.fhir.PlanDefinition;
-
 import org.cdsframework.ice.config.CdsEngineProperties;
 import org.cdsframework.ice.config.IceProperties;
 import org.cdsframework.ice.service.DoseStatus;
@@ -55,6 +54,7 @@ import org.cdsframework.ice.service.ICECoreError;
 import org.cdsframework.ice.service.InconsistentConfigurationException;
 import org.cdsframework.ice.service.PlanDefinitionSeriesDataConsumer;
 import org.cdsframework.ice.service.RecommendationStatus;
+import org.cdsframework.ice.service.SeriesRules;
 import org.cdsframework.ice.service.SupportingDataService;
 import org.cdsframework.ice.util.KnowledgeModuleUtils;
 import org.opencds.config.api.model.KMId;
@@ -68,8 +68,6 @@ import lombok.extern.slf4j.Slf4j;
 public class ICESupportingDataConfiguration
 {
     private static final String SUPPORTED_SERIES_CODE_SYSTEM_NAME = "SUPPORTED_SERIES";
-    private static final PlanDefinitionSeriesDataConsumer PLAN_DEFINITION_SERIES_DATA_CONSUMER =
-            new PlanDefinitionSeriesDataConsumer();
 
     private final SupportedCdsLists supportedCdsLists;
     private final SupportedVaccineGroups supportedVaccineGroups;
@@ -281,7 +279,7 @@ public class ICESupportingDataConfiguration
                     applySeriesOverrides(loadedSeriesData, supportingDataService.getSeriesOverrides());
             effectiveSeriesData.forEach(this::addSupportedSeriesFromIceProperties);
             validateSupportedSeriesConsistency(pSupportedKnowledgeModules, supportingDataService, effectiveSeriesData);
-            validateSupportedSeasonsReferencedBySeriesData(effectiveSeriesData);
+            validateSupportedSeasonsReferencedBySeries();
         }
         catch (final InconsistentConfigurationException e)
         {
@@ -350,7 +348,6 @@ public class ICESupportingDataConfiguration
         if (ObjectUtils.isEmpty(seriesOverrides))
             return loadedSeriesData;
 
-        final String _METHODNAME = "applySeriesOverrides(): ";
         final Set<String> validSeriesCodes = loadedSeriesData.stream()
                 .map(SeriesData::series)
                 .filter(Objects::nonNull)
@@ -358,17 +355,9 @@ public class ICESupportingDataConfiguration
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        final Set<String> unknownSeriesOverrides = new TreeSet<>(seriesOverrides.keySet());
-        unknownSeriesOverrides.removeAll(validSeriesCodes);
-        if (!unknownSeriesOverrides.isEmpty())
-        {
-            final String lErrStr =
-                    "Series override key(s) do not reference existing series: " + String.join(", ", unknownSeriesOverrides);
-            log.error("{}{}", _METHODNAME, lErrStr);
-            throw new InconsistentConfigurationException(lErrStr);
-        }
-
-        return loadedSeriesData.stream().map(sd -> applySeriesOverride(sd, seriesOverrides)).toList();
+        final Map<String, IceProperties.SeriesOverride> resolvedOverrides =
+                OverrideIdentifiers.resolve(seriesOverrides, validSeriesCodes, OverrideIdentifiers.Kind.SERIES);
+        return loadedSeriesData.stream().map(sd -> applySeriesOverride(sd, resolvedOverrides)).toList();
     }
 
     private SeriesData applySeriesOverride(final SeriesData loadedSeriesData,
@@ -390,7 +379,7 @@ public class ICESupportingDataConfiguration
                 loadedSeriesData.seriesGroup(), loadedSeriesData.patientStartAge(), loadedSeriesData.patientEndAge(),
                 loadedSeriesData.doseNumberCalculationBasedOnDiseasesTargetedByVaccinesAdministered(),
                 overrideDosesMap(seriesCode, loadedSeriesData.doses(), seriesOverride.doseOverrides()),
-                overrideDoseIntervalsMap(seriesCode, loadedSeriesData.doseIntervals(), seriesOverride.doseIntervalOverrides()));
+                overrideDoseIntervals(seriesCode, loadedSeriesData.doseIntervals(), seriesOverride.doseIntervalOverrides()));
     }
 
     private Map<String, Season> overrideSeasonsMap(final Map<String, Season> originalSeasons,
@@ -540,23 +529,22 @@ public class ICESupportingDataConfiguration
                                 .orElse(e.getValue())), LinkedHashMap::putAll);
     }
 
-    private Map<String, DoseInterval> overrideDoseIntervalsMap(final String seriesCode,
-            final Map<String, DoseInterval> originalDoseIntervals,
+    private List<DoseInterval> overrideDoseIntervals(final String seriesCode, final List<DoseInterval> originalDoseIntervals,
             final Map<Integer, Map<Integer, IceProperties.SeriesDoseIntervalOverride>> doseIntervalOverrides)
     {
         if (ObjectUtils.isEmpty(doseIntervalOverrides))
             return originalDoseIntervals;
 
-        final String _METHODNAME = "overrideDoseIntervalsMap(): ";
-        final Map<String, DoseInterval> source = Optional.ofNullable(originalDoseIntervals).orElse(Map.of());
+        final String _METHODNAME = "overrideDoseIntervals(): ";
+        final List<DoseInterval> source = Optional.ofNullable(originalDoseIntervals).orElse(List.of());
 
         for (final Map.Entry<Integer, Map<Integer, IceProperties.SeriesDoseIntervalOverride>> fromEntry : doseIntervalOverrides.entrySet())
         {
             final Integer fromDoseNumber = fromEntry.getKey();
             for (final Integer toDoseNumber : fromEntry.getValue().keySet())
             {
-                if (source.values()
-                        .stream()
+                if (source.stream()
+                        .filter(Objects::nonNull)
                         .noneMatch(di -> Objects.equals(di.fromDoseNumber(), fromDoseNumber) && Objects.equals(di.toDoseNumber(),
                                 toDoseNumber)))
                 {
@@ -569,14 +557,10 @@ public class ICESupportingDataConfiguration
             }
         }
 
-        return source.entrySet()
-                .stream()
-                .collect(LinkedHashMap::new, (map, e) -> map.put(e.getKey(), e.getValue() == null
-                                                                             ? null
-                                                                             : applyDoseIntervalOverride(e.getValue(),
-                                                                                     doseIntervalOverrides.get(
-                                                                                             e.getValue().fromDoseNumber()))),
-                        LinkedHashMap::putAll);
+        return source.stream()
+                .map(doseInterval -> applyDoseIntervalOverride(doseInterval,
+                        doseInterval == null ? null : doseIntervalOverrides.get(doseInterval.fromDoseNumber())))
+                .toList();
     }
 
     private DoseInterval applyDoseIntervalOverride(final DoseInterval doseInterval,
@@ -615,7 +599,7 @@ public class ICESupportingDataConfiguration
                 .filter(Objects::nonNull)
                 .forEach(planDefinitions -> planDefinitions.forEach((planDefinitionKey, planDefinition) ->
                 {
-                    if (!PLAN_DEFINITION_SERIES_DATA_CONSUMER.isSeriesPlanDefinition(planDefinition))
+                    if (!PlanDefinitionSeriesDataConsumer.isSeriesPlanDefinition(planDefinition))
                         return;
 
                     final String normalizedMapKey = normalizeSeriesCodeForComparison(planDefinitionKey);
@@ -716,12 +700,11 @@ public class ICESupportingDataConfiguration
         return trimmed.startsWith(seriesPrefix) ? trimmed.substring(seriesPrefix.length()) : trimmed;
     }
 
-    private void validateSupportedSeasonsReferencedBySeriesData(final List<SeriesData> seriesDataItems)
-            throws InconsistentConfigurationException
+    // Season is qualified because this package's Season record holds the source YAML season data.
+    private void validateSupportedSeasonsReferencedBySeries() throws InconsistentConfigurationException
     {
-        final String _METHODNAME = "validateSupportedSeasonsReferencedBySeriesData(): ";
         final Set<String> supportedSeasonCodes = new TreeSet<>();
-        Optional.ofNullable(this.supportedSeasons)
+        Optional.ofNullable(supportedSeasons)
                 .map(SupportedSeasons::getCopyOfAllSeasons)
                 .orElse(List.of())
                 .stream()
@@ -734,16 +717,13 @@ public class ICESupportingDataConfiguration
             return;
 
         final Set<String> seasonCodesReferencedBySeriesData = new TreeSet<>();
-        Optional.ofNullable(seriesDataItems)
-                .orElse(List.of())
+        supportedSeries.getCopyOfAllSeriesRules()
                 .stream()
+                .map(SeriesRules::getSeasons)
                 .filter(Objects::nonNull)
-                .map(SeriesData::seasons)
-                .filter(Objects::nonNull)
-                .map(Map::values)
                 .flatMap(Collection::stream)
                 .filter(Objects::nonNull)
-                .map(Season::code)
+                .map(org.cdsframework.ice.service.Season::getSeasonName)
                 .map(this::normalizeSeasonCodeForComparison)
                 .filter(code -> !code.isEmpty())
                 .forEach(seasonCodesReferencedBySeriesData::add);
@@ -751,10 +731,10 @@ public class ICESupportingDataConfiguration
         supportedSeasonCodes.removeAll(seasonCodesReferencedBySeriesData);
         if (!supportedSeasonCodes.isEmpty())
         {
-            final String lErrStr = "Supported season code(s) are not referenced by any series data: %s".formatted(
+            final String message = "Supported season code(s) are not referenced by any series data: %s".formatted(
                     String.join(", ", supportedSeasonCodes));
-            log.error("{}{}", _METHODNAME, lErrStr);
-            throw new InconsistentConfigurationException(lErrStr);
+            log.error(message);
+            throw new InconsistentConfigurationException(message);
         }
     }
 
@@ -777,11 +757,6 @@ public class ICESupportingDataConfiguration
     public SupportedCdsConcepts getSupportedCdsConcepts()
     {
         return getSupportedCdsLists().getSupportedCdsConcepts();
-    }
-
-    public SupportedScheduleAuthorities getSupportedScheduleAuthorities()
-    {
-        return this.supportedScheduleAuthorities;
     }
 
     private boolean allBaseSupportingDataCdsListItemInitialized()

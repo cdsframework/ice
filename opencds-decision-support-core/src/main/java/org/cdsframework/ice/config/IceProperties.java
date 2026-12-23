@@ -93,6 +93,7 @@ public class IceProperties
 
     public record SeasonOverride(LocalDate startDate,
                                  LocalDate endDate,
+                                 LocalDate recommendationStartDate,
                                  String defaultStartMonthAndDay,
                                  String defaultStopMonthAndDay)
     {
@@ -213,6 +214,11 @@ public class IceProperties
     public boolean resolveOutputScheduleAuthorities(final KnowledgeBaseProperties properties)
     {
         return outputScheduleAuthorities.orElseGet(properties::outputScheduleAuthorities);
+    }
+
+    public SupplementalTextMode resolveSupplementalTextMode(final KnowledgeBaseProperties properties)
+    {
+        return supplementalTextMode.orElseGet(properties::supplementalTextMode);
     }
 
     public boolean resolveOutputVaccineGroupRulesArtifact(final KnowledgeBaseProperties properties)

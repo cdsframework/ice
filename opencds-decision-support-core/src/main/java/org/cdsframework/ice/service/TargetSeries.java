@@ -41,8 +41,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.cdsframework.cds.CdsConcept;
 import org.cdsframework.ice.service.Recommendation.RecommendationDateType;
@@ -60,6 +62,7 @@ import org.springframework.util.ObjectUtils;
 import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
+import lombok.NonNull;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
@@ -158,6 +161,70 @@ public class TargetSeries
 
             return Comparator.nullsLast(String::compareTo).compare(a.getUniqueId(), b.getUniqueId());
         }
+    }
+
+    /**
+     * Replace the intervals from retained doses into converted doses with those of the series being switched to. When
+     * useAdjacentIntervalFromSwitchToSeries is false, the retained adjacent interval to the first converted dose is kept.
+     */
+    static void mergeDoseIntervalsForSeriesConversion(final List<DoseRule> destinationDoseRules,
+            final List<DoseRule> sourceDoseRules, final int firstConvertedDoseNumber,
+            final boolean useAdjacentIntervalFromSwitchToSeries)
+    {
+        final Predicate<DoseRule.DoseRuleInterval> isRetainedAdjacentInterval =
+                interval -> !useAdjacentIntervalFromSwitchToSeries && interval.getFromDoseNumber() == firstConvertedDoseNumber - 1
+                        && interval.getToDoseNumber() == firstConvertedDoseNumber;
+
+        for (int sourceDoseNumber = 1; sourceDoseNumber < firstConvertedDoseNumber; sourceDoseNumber++)
+        {
+            final int currentSourceDoseNumber = sourceDoseNumber;
+            final DoseRule destinationDoseRule = destinationDoseRules.stream()
+                    .filter(doseRule -> doseRule.getDoseNumber() == currentSourceDoseNumber)
+                    .findFirst()
+                    .orElse(null);
+            final DoseRule sourceDoseRule = sourceDoseRules.stream()
+                    .filter(doseRule -> doseRule.getDoseNumber() == currentSourceDoseNumber)
+                    .findFirst()
+                    .orElse(null);
+            if (destinationDoseRule == null)
+                continue;
+
+            final Stream<DoseRule.DoseRuleInterval> sourceIntervals =
+                    sourceDoseRule == null ? Stream.empty() : sourceDoseRule.getDoseRuleIntervals().stream();
+            destinationDoseRule.setDoseRuleIntervals(Stream.concat(destinationDoseRule.getDoseRuleIntervals()
+                    .stream()
+                    .filter(interval -> interval.getToDoseNumber() < firstConvertedDoseNumber || isRetainedAdjacentInterval.test(
+                            interval)), sourceIntervals.filter(interval -> interval.getToDoseNumber() >= firstConvertedDoseNumber)
+                    .filter(Predicate.not(isRetainedAdjacentInterval))
+                    .map(interval -> interval.toBuilder().build())).toList());
+        }
+    }
+
+    static LocalDate combineIntervalDatesForRecommendation(final List<LocalDate> intervalDates,
+            final RecommendationDateType recommendationDateType)
+    {
+        if (ObjectUtils.isEmpty(intervalDates))
+            return null;
+
+        return switch (recommendationDateType)
+        {
+            case EARLIEST, EARLIEST_RECOMMENDED -> intervalDates.stream().max(LocalDate::compareTo).orElse(null);
+            case LATEST_RECOMMENDED -> intervalDates.stream().min(LocalDate::compareTo).orElse(null);
+        };
+    }
+
+    private static List<TimePeriod> getIntervalsForDosePair(final DoseRule doseRule, final int fromDoseNumber,
+            final int toDoseNumber, final RecommendationDateType recommendationDateType)
+    {
+        if (doseRule == null)
+            return List.of();
+
+        return switch (recommendationDateType)
+        {
+            case EARLIEST -> doseRule.getMinimumIntervals(fromDoseNumber, toDoseNumber);
+            case EARLIEST_RECOMMENDED -> doseRule.getEarliestRecommendedIntervals(fromDoseNumber, toDoseNumber);
+            case LATEST_RECOMMENDED -> doseRule.getLatestRecommendedIntervals(fromDoseNumber, toDoseNumber);
+        };
     }
 
     @EqualsAndHashCode.Include
@@ -453,21 +520,9 @@ public class TargetSeries
             log.debug(debugStr.toString());
         }
 
-        // If the specified dose number is > 1, then modify the interval values from the series to switch to and change only those interval values leaving the remaining
-        if (useDoseIntervalOfPriorDoseFromSwitchToSeries && doseNumberFromWhichToBeginSwitch > 1)
-        {
-            final DoseRule thisSeriesLastDoseRuleFromPriorSeries = thisSeriesDoseRules.get(doseNumberFromWhichToBeginSwitch - 2);
-            final DoseRule newSeriesPriorDoseRuleForIntervalOnly =
-                    srOfSeriesToSwitchTo.getSeriesDoseRuleByDoseNumber(doseNumberToSwitchTo - 1);
-            thisSeriesLastDoseRuleFromPriorSeries.setAbsoluteMinimumInterval(TimePeriod.constructDeepCopyOfTimePeriodObject(
-                    newSeriesPriorDoseRuleForIntervalOnly.getAbsoluteMinimumInterval()));
-            thisSeriesLastDoseRuleFromPriorSeries.setMinimumInterval(
-                    TimePeriod.constructDeepCopyOfTimePeriodObject(newSeriesPriorDoseRuleForIntervalOnly.getMinimumInterval()));
-            thisSeriesLastDoseRuleFromPriorSeries.setEarliestRecommendedInterval(TimePeriod.constructDeepCopyOfTimePeriodObject(
-                    newSeriesPriorDoseRuleForIntervalOnly.getEarliestRecommendedInterval()));
-            thisSeriesLastDoseRuleFromPriorSeries.setLatestRecommendedInterval(TimePeriod.constructDeepCopyOfTimePeriodObject(
-                    newSeriesPriorDoseRuleForIntervalOnly.getLatestRecommendedInterval()));
-        }
+        // Intervals from retained doses into converted doses come from the series to switch to
+        mergeDoseIntervalsForSeriesConversion(thisSeriesDoseRules, doseRulesOfSeriesToSwitchTo, doseNumberFromWhichToBeginSwitch,
+                useDoseIntervalOfPriorDoseFromSwitchToSeries);
 
         // Add new DoseRules starting with the existing dose number - properly set the dose number to ensure they are sequential
         final List<DoseRule> ssDoseRulesToAdd = srOfSeriesToSwitchTo.getSeriesDoseRules()
@@ -1560,14 +1615,17 @@ public class TargetSeries
         if (rAge == null)
             return;
 
-        // Now calculate the date that the next shot should be administered according to age rule, but if age for the series is before the start
-        // date of the season (if a seasonal series), use the seasonal series start date as the minimum age date
+        // Now calculate the date that the next shot should be administered according to age rule, but if age for the series is before the
+        // season boundary (if a seasonal series), use that boundary as the minimum age date. The earliest date can be as early as the season
+        // start; the recommended and latest recommended dates wait for the season's recommendation start.
         LocalDate ageDate = TimePeriod.addTimePeriod(pEvalPersonBirthTime, rAge);
         if (targetSeasonExists())
         {
-            final LocalDate seasonStartDate = targetSeason.getFullySpecifiedSeasonStartDate();
-            if (ageDate.isBefore(seasonStartDate))
-                ageDate = seasonStartDate;
+            final LocalDate seasonBoundaryDate = pRecommendationDateType == RecommendationDateType.EARLIEST
+                                                 ? targetSeason.getFullySpecifiedSeasonStartDate()
+                                                 : targetSeason.getFullySpecifiedSeasonRecommendationStartDate();
+            if (ageDate.isBefore(seasonBoundaryDate))
+                ageDate = seasonBoundaryDate;
             // Date lSeasonEndDate = targetSeason.getFullySpecifiedSeasonEndDate().toDate();
             // If the recommended age is after the end date of the season and there is no off-season start date (which is indicative that there are no other seasons for this
             // vaccine group, then return; no recommendations based on minimum age will be made.
@@ -1613,7 +1671,7 @@ public class TargetSeries
      *
      * @param pEvalDate Evaluation Date that this recommendations should be made against. If null, the current date is used.
      */
-    private void recommendNextShotBasedOnSeriesIntervalRule(LocalDate pEvalDate,
+    private void recommendNextShotBasedOnSeriesIntervalRule(final LocalDate pEvalDate,
             final RecommendationDateType pRecommendationDateType)
             throws IllegalArgumentException, InconsistentConfigurationException
     {
@@ -1704,25 +1762,64 @@ public class TargetSeries
             throw new InconsistentConfigurationException("Corresponding series vaccine group dose rule not found");
         }
 
-        final TimePeriod rInterval;
-        switch (pRecommendationDateType)
+        final int targetDoseNumber = doseRuleOfInterest + 1;
+        final List<TimePeriod> legacyIntervals =
+                getIntervalsForDosePair(doseRulePreviousDose, doseRuleOfInterest, targetDoseNumber, pRecommendationDateType);
+        final List<LocalDate> applicableIntervalDates = new ArrayList<>();
+        final List<LocalDate> legacyIntervalDates = legacyIntervals.stream()
+                .map(interval -> TimePeriod.addTimePeriod(lastDoseAdministered.getAdministrationDate(), interval))
+                .toList();
+        boolean nonAdjacentIntervalFound = false;
+        if (targetDoses != null)
         {
-            case EARLIEST -> rInterval = doseRulePreviousDose.getMinimumInterval();
-            case EARLIEST_RECOMMENDED -> rInterval = doseRulePreviousDose.getEarliestRecommendedInterval();
-            case LATEST_RECOMMENDED -> rInterval = doseRulePreviousDose.getLatestRecommendedInterval();
-            default -> throw new IllegalArgumentException(_METHODNAME + "LATEST specified for date; not supported yet");
+            for (final TargetDose administeredDose : targetDoses)
+            {
+                if (administeredDose == null || administeredDose.isShotIgnored() || !administeredDose.getIsValid()
+                        || administeredDose.getAdministrationDate() == null)
+                    continue;
+
+                final int sourceDoseNumber = administeredDose.getDoseNumberInSeries();
+                if (sourceDoseNumber < 1 || sourceDoseNumber >= targetDoseNumber - 1)
+                    continue;
+
+                final DoseRule sourceDoseRule = obtainDoseRuleForSeriesByDoseNumber(sourceDoseNumber);
+                final List<TimePeriod> intervals =
+                        getIntervalsForDosePair(sourceDoseRule, sourceDoseNumber, targetDoseNumber, pRecommendationDateType);
+                if (intervals.isEmpty())
+                    continue;
+
+                intervals.stream()
+                        .map(interval -> TimePeriod.addTimePeriod(administeredDose.getAdministrationDate(), interval))
+                        .forEach(applicableIntervalDates::add);
+                nonAdjacentIntervalFound = true;
+            }
         }
-        if (rInterval == null)
+
+        // An invalid last dose still delays the earliest dates, but it must not make the overdue date earlier than the
+        // non-adjacent intervals from valid doses allow.
+        if (!legacyIntervalDates.isEmpty() && (!nonAdjacentIntervalFound || lastDoseAdministered.getIsValid()
+                || pRecommendationDateType != RecommendationDateType.LATEST_RECOMMENDED))
         {
-            if (pRecommendationDateType == RecommendationDateType.EARLIEST_RECOMMENDED && log.isDebugEnabled())
-                log.debug(_METHODNAME + "No routine interval specified for dose {} in Vaccine Group {}; Series Name: {}",
-                        doseRulePreviousDose.getDoseNumber(), seriesRules.getVaccineGroup(), seriesRules.getSeriesName());
-
-            return;
+            applicableIntervalDates.addAll(legacyIntervalDates);
         }
 
-        // Now calculate the date that the next shot should be administered according to internal rule
-        LocalDate rIntervalDate = TimePeriod.addTimePeriod(lastDoseAdministered.getAdministrationDate(), rInterval);
+        // Preserve the legacy adjacent interval behavior unless a configured non-adjacent interval is applicable.
+        LocalDate rIntervalDate;
+        if (nonAdjacentIntervalFound && !applicableIntervalDates.isEmpty())
+            rIntervalDate = combineIntervalDatesForRecommendation(applicableIntervalDates, pRecommendationDateType);
+        else
+        {
+            if (legacyIntervalDates.isEmpty())
+            {
+                if (pRecommendationDateType == RecommendationDateType.EARLIEST_RECOMMENDED && log.isDebugEnabled())
+                    log.debug(_METHODNAME + "No routine interval specified for dose {} in Vaccine Group {}; Series Name: {}",
+                            doseRulePreviousDose.getDoseNumber(), seriesRules.getVaccineGroup(), seriesRules.getSeriesName());
+
+                return;
+            }
+
+            rIntervalDate = combineIntervalDatesForRecommendation(legacyIntervalDates, pRecommendationDateType);
+        }
 
         // AI: Look up the start date of the next season, if defined. Otherwise, set to the date of the default season.
         // If this is a Seasonal TargetSeries and the rIntervalDate is after the off-season end date, then set the recommendations to the beginning of the next season
@@ -1733,8 +1830,7 @@ public class TargetSeries
         }
 
         // Otherwise, store the interval recommendations
-        if (pEvalDate == null)
-            pEvalDate = LocalDate.now();
+        final LocalDate evalDate = Objects.requireNonNullElseGet(pEvalDate, LocalDate::now);
 
         switch (pRecommendationDateType)
         {
@@ -1742,7 +1838,7 @@ public class TargetSeries
             {
                 final Recommendation lEarliest = new Recommendation(this);
                 lEarliest.setEarliestDate(rIntervalDate);
-                populateInterimEarliestIntervalRecommendation(lEarliest, pEvalDate.isBefore(rIntervalDate)
+                populateInterimEarliestIntervalRecommendation(lEarliest, evalDate.isBefore(rIntervalDate)
                                                                          ? RecommendationStatus.RECOMMENDED_IN_FUTURE
                                                                          : RecommendationStatus.RECOMMENDED);
             }
@@ -1753,7 +1849,7 @@ public class TargetSeries
                 final Recommendation lLatestRecommended = new Recommendation(this);
                 lLatestRecommended.setLatestRecommendationDate(lLatestDate);
                 // populate this in interim structure.... if there are age rule recommendations, they will need to be removed later
-                populateInterimLatestRecommendedIntervalRecommendation(lLatestRecommended, pEvalDate.isBefore(lLatestDate)
+                populateInterimLatestRecommendedIntervalRecommendation(lLatestRecommended, evalDate.isBefore(lLatestDate)
                                                                                            ? RecommendationStatus.RECOMMENDED_IN_FUTURE
                                                                                            : RecommendationStatus.RECOMMENDED);
             }
@@ -1762,7 +1858,7 @@ public class TargetSeries
                 final Recommendation rec = new Recommendation(this);
                 rec.setRecommendationDate(rIntervalDate);
                 // populate this in interim structure.... if there are age rule recommendations, they will need to be removed later
-                if (pEvalDate.isBefore(rIntervalDate))
+                if (evalDate.isBefore(rIntervalDate))
                     populateInterimEarliestRecommendedIntervalRecommendation(rec, RecommendationStatus.RECOMMENDED_IN_FUTURE);
                 else
                     populateInterimEarliestRecommendedIntervalRecommendation(rec, RecommendationStatus.RECOMMENDED);
@@ -2439,8 +2535,9 @@ public class TargetSeries
                     }
                     if (lObtainUnadjustedLatest != null)
                     {
-                        if (lFinalRecommendationDate != null && lObtainUnadjustedLatest.isBefore(lFinalRecommendationDate))
-                            setFinalOverdueDate(lFinalRecommendationDate);
+                        final LocalDate effectiveRecommendationDate = getFinalRecommendationDate();
+                        if (effectiveRecommendationDate != null && lObtainUnadjustedLatest.isBefore(effectiveRecommendationDate))
+                            setFinalOverdueDate(effectiveRecommendationDate);
                         else
                             setFinalOverdueDate(lObtainUnadjustedLatest);
                     }
@@ -2554,61 +2651,118 @@ public class TargetSeries
             {
             }
         }
+    }
 
+    private boolean hasNonSequentialInterval(final TargetDose previousDose, final int currentDoseNumber)
+    {
+        final int previousDoseNumber = previousDose.getDoseNumberInSeries();
+        if (previousDoseNumber < 1 || previousDoseNumber >= currentDoseNumber - 1)
+            return false;
+
+        final DoseRule sourceDoseRule = obtainDoseRuleForSeriesByDoseNumber(previousDoseNumber);
+        return sourceDoseRule != null && !sourceDoseRule.getAbsoluteMinimumIntervals(previousDoseNumber, currentDoseNumber)
+                .isEmpty();
+    }
+
+    public boolean hasNonSequentialInterval(@NonNull final TargetDose previousDose, @NonNull final TargetDose currentDose)
+    {
+        return hasNonSequentialInterval(previousDose, currentDose.getDoseNumberInSeries());
     }
 
     /**
-     * Check interval and record evaluation reason in more recent TargetDose's validReasons, acceptedReasons and/or invalidReasons list.
+     * Check interval and record evaluation reason in more recent TargetDose's validReasons, acceptedReasons, and/or invalidReasons list.
      */
-    public void evaluateVaccineGroupMinimumIntervalAndRecordReason(final TargetDose pTD, final TargetDose pTDprev)
-            throws IllegalArgumentException, ICECoreError
+    public void evaluateVaccineGroupMinimumIntervalAndRecordReason(@NonNull final TargetDose pTD, @NonNull final TargetDose pTDprev)
     {
-        final String _METHODNAME = "checkIntervalAndRecordEvaluationReason(): ";
+        final String _METHODNAME = "evaluateVaccineGroupMinimumIntervalAndRecordReason(): ";
 
-        if (pTD == null || pTDprev == null)
-        {
-            final String errStr = "Invalid parameters supplied";
-            log.error(_METHODNAME + errStr);
-            throw new IllegalArgumentException(_METHODNAME + errStr);
-        }
+        log.debug("{} pTD: {}, pTDprev{}", _METHODNAME, pTD, pTDprev);
 
         if (isSeriesComplete())
+        {
+            log.debug("{}Series is complete", _METHODNAME);
             return;
+        }
+
+        if (pTD.containsInvalidReason(BaseDataEvaluationReason._BELOW_MINIMUM_INTERVAL_EVALUATION_REASON.getCdsListItemName()))
+        {
+            log.debug("{}Already below minimum", _METHODNAME);
+            // this dose was already marked as below minimum interval, no need to check again
+            return;
+        }
+
+        final int currentDoseNumber = pTD.getDoseNumberInSeries();
+        final int previousDoseNumber = pTDprev.getDoseNumberInSeries();
+        final boolean differentSeries = pTDprev.getAssociatedTargetSeries() != pTD.getAssociatedTargetSeries();
+        if (!differentSeries && previousDoseNumber > currentDoseNumber)
+            return;
+
+        final List<TimePeriod> minimumIntervals;
+        if (differentSeries || currentDoseNumber == previousDoseNumber)
+        {
+            // Dose numbers restart in seasonal series; use the current series' adjacent interval across seasons.
+            // Preserve duplicate-dose handling: dose 1 uses 1->2; later doses use the prior rule's interval to the current dose.
+            final int doseNumberForWhichToObtainRule = Math.max(1, currentDoseNumber - 1);
+            final int doseNumberForWhichToObtainInterval = currentDoseNumber == 1 ? currentDoseNumber + 1 : currentDoseNumber;
+            final DoseRule doseRule = obtainDoseRuleForSeriesByDoseNumber(doseNumberForWhichToObtainRule);
+            minimumIntervals = doseRule == null
+                               ? List.of()
+                               : doseRule.getAbsoluteMinimumIntervals(doseNumberForWhichToObtainRule,
+                                       doseNumberForWhichToObtainInterval);
+        }
+        else
+        {
+            final DoseRule doseRule = obtainDoseRuleForSeriesByDoseNumber(previousDoseNumber);
+            minimumIntervals =
+                    doseRule == null ? List.of() : doseRule.getAbsoluteMinimumIntervals(previousDoseNumber, currentDoseNumber);
+        }
+
+        List<TimePeriod> evaluatedMinimumIntervals = minimumIntervals;
+        if (evaluatedMinimumIntervals.isEmpty() && currentDoseNumber != previousDoseNumber
+                && previousDoseNumber < currentDoseNumber - 1)
+        {
+            final int doseNumberImmediatelyBeforeCurrent = currentDoseNumber - 1;
+            final DoseRule adjacentDoseRule = obtainDoseRuleForSeriesByDoseNumber(doseNumberImmediatelyBeforeCurrent);
+            final List<TimePeriod> intervals = adjacentDoseRule == null
+                                               ? List.of()
+                                               : adjacentDoseRule.getAbsoluteMinimumIntervals(doseNumberImmediatelyBeforeCurrent,
+                                                       currentDoseNumber);
+            log.debug("{}No direct interval from dose {} to dose {}; falling back to interval from dose {} to dose {}: {}",
+                    _METHODNAME, previousDoseNumber, currentDoseNumber, doseNumberImmediatelyBeforeCurrent, currentDoseNumber,
+                    intervals);
+            evaluatedMinimumIntervals = intervals;
+        }
+
+        log.debug("{}currentDoseNumber: {}, previousDoseNumber: {}, minimumIntervals: {}", _METHODNAME, currentDoseNumber,
+                previousDoseNumber, evaluatedMinimumIntervals);
+        if (evaluatedMinimumIntervals.isEmpty())
+        {
+            log.debug("{} No minimum interval specified for dose: {}", _METHODNAME, pTDprev);
+            return;
+        }
 
         final LocalDate previousDoseDate = pTDprev.getAdministrationDate();
         final LocalDate currentDoseDate = pTD.getAdministrationDate();
-        int doseNumberForWhichToObtainRule = pTD.getDoseNumberInSeries();
-        if (doseNumberForWhichToObtainRule > 1)
-            doseNumberForWhichToObtainRule--;
-        else
-            doseNumberForWhichToObtainRule = 1;
-        final DoseRule doseRulePreviousDose = obtainDoseRuleForSeriesByDoseNumber(doseNumberForWhichToObtainRule);
-        final TimePeriod minimumInterval = doseRulePreviousDose.getAbsoluteMinimumInterval();
-        if (minimumInterval == null)
+        if (evaluatedMinimumIntervals.stream()
+                .anyMatch(interval -> TimePeriod.compareElapsedTimePeriodToDateRange(previousDoseDate, currentDoseDate, interval)
+                        < 0))
         {
-            if (log.isDebugEnabled())
-                log.debug(_METHODNAME + "No minimum interval specified for dose: {}", pTDprev);
-            return;
-        }
-
-        final int compareTo = TimePeriod.compareElapsedTimePeriodToDateRange(previousDoseDate, currentDoseDate, minimumInterval);
-        final TimePeriod elapsedTimePeriodBetweenDoses;
-        try
-        {
-            elapsedTimePeriodBetweenDoses =
-                    TimePeriod.calculateElapsedTimePeriod(previousDoseDate, currentDoseDate, DurationType.DAYS);
-        }
-        catch (final TimePeriodException tpe)
-        {
-            final String errStr = _METHODNAME + "caught an unexpected TimePeriodException. Cannot continue";
-            log.error(errStr);
-            throw new ICECoreError(errStr);
-        }
-
-        if (compareTo < 0 && !elapsedTimePeriodBetweenDoses.getTimePeriodStringRepresentation().equals("0d"))
-        {
-            // The elapsed time between administered doses is less than the minimum interval and the doses were not administered on the same day. Therefore, below minimum interval
-            pTD.addInvalidReason(BaseDataEvaluationReason._BELOW_MINIMUM_INTERVAL_EVALUATION_REASON.getCdsListItemName());
+            try
+            {
+                final TimePeriod elapsedTimePeriodBetweenDoses =
+                        TimePeriod.calculateElapsedTimePeriod(previousDoseDate, currentDoseDate, DurationType.DAYS);
+                if (!elapsedTimePeriodBetweenDoses.getTimePeriodStringRepresentation().equals("0d"))
+                {
+                    // The elapsed time between administered doses is less than the minimum interval and the doses were not administered on the same day. Therefore, below minimum interval
+                    pTD.addInvalidReason(BaseDataEvaluationReason._BELOW_MINIMUM_INTERVAL_EVALUATION_REASON.getCdsListItemName());
+                }
+            }
+            catch (final TimePeriodException tpe)
+            {
+                final String errStr = _METHODNAME + "caught an unexpected TimePeriodException. Cannot continue";
+                log.error(errStr);
+                throw new ICECoreError(errStr);
+            }
         }
     }
 
@@ -2630,7 +2784,7 @@ public class TargetSeries
     /**
      * Obtain list of preferable vaccines for the specified target dose
      */
-    public List<Vaccine> getPreferableVaccinesForTargetDose(final int doseNumber)
+    public Set<Vaccine> getPreferableVaccinesForTargetDose(final int doseNumber)
     {
         if (doseNumber < 0 || doseNumber > seriesRules.getNumberOfDosesInSeries())
             return null;
@@ -2645,7 +2799,7 @@ public class TargetSeries
     /**
      * Obtain list of allowable vaccines for the specified target dose
      */
-    public List<Vaccine> getAllowableVaccinesForTargetDose(final int doseNumber)
+    public Set<Vaccine> getAllowableVaccinesForTargetDose(final int doseNumber)
     {
         if (doseNumber < 0 || doseNumber > seriesRules.getNumberOfDosesInSeries())
             return null;
@@ -2655,85 +2809,6 @@ public class TargetSeries
             return null;
 
         return lDR.getAllowableVaccines();
-    }
-
-    /**
-     * Obtain minimum interval in string format year, month, or day. e.g. -
-     * "4y", "5m", "6d"
-     *
-     * @return string representation, or null if none
-     */
-    public String getAbsoluteMinimumIntervalForTargetDoseInStringFormat(final TargetDose pTD)
-    {
-        final String _METHODNAME = "getAbsoluteMinimumIntervalForTargetDoseInStringFormat(): ";
-        final TimePeriod t;
-        try
-        {
-            t = getAbsoluteMinimumIntervalForTargetDose(pTD);
-        }
-        catch (final IllegalArgumentException ie)
-        {
-            log.warn(_METHODNAME + "IllegalArgumentException caught");
-            return null;
-        }
-
-        if (t == null)
-            return null;
-
-        return t.getTimePeriodStringRepresentation();
-    }
-
-    /**
-     * Return the minimum interval for the specified dose; null if there is none
-     *
-     * @return TimePeriod
-     */
-    public TimePeriod getAbsoluteMinimumIntervalForTargetDose(final TargetDose pTD) throws IllegalArgumentException
-    {
-        final String _METHODNAME = "getAbsoluteMinimumIntervalForTargetDose(): ";
-        if (pTD == null)
-        {
-            final String errStr = "Invalid parameters supplied";
-            log.error(_METHODNAME + errStr);
-            throw new IllegalArgumentException(_METHODNAME + errStr);
-        }
-
-        final DoseRule seriesDoseRulePrev = obtainDoseRuleForSeriesByTargetDose(pTD);
-        if (seriesDoseRulePrev == null)
-        {
-            final String str = "Corresponding series dose not found: " + getVaccineGroup() + "; " + getSeriesName() + "; "
-                    + getTargetSeriesIdentifier();
-            log.error(_METHODNAME + "{}", str);
-            throw new IllegalArgumentException(str);
-        }
-
-        return seriesDoseRulePrev.getAbsoluteMinimumInterval();
-    }
-
-    /**
-     * Obtain minimum interval in string format year, month, or day. e.g. -
-     * "4y", "5m", "6d"
-     *
-     * @return string representation, or null if none
-     */
-    public String getAbsoluteMinimumIntervalForTargetDoseInStringFormat(final int targetDoseNumber)
-    {
-        final String _METHODNAME = "getAbsoluteMinimumIntervalForTargetDoseInStringFormat(): ";
-        final TimePeriod t;
-        try
-        {
-            t = getAbsoluteMinimumIntervalForTargetDose(targetDoseNumber);
-        }
-        catch (final IllegalArgumentException ie)
-        {
-            log.warn(_METHODNAME + "IllegalArgumentException caught");
-            return null;
-        }
-
-        if (t == null)
-            return null;
-
-        return t.getTimePeriodStringRepresentation();
     }
 
     public TimePeriod getAbsoluteMinimumIntervalForTargetDose(final int targetDoseNumber) throws IllegalArgumentException
@@ -2784,132 +2859,6 @@ public class TargetSeries
         }
 
         return minimumAge;
-    }
-
-    /**
-     * Obtain minimum interval in string format year, month, or day. e.g. -
-     * "4y", "5m", "6d"
-     *
-     * @return string representation, or null if none
-     */
-    public String getAbsoluteMinimumAgeForTargetDoseInStringFormat(final int targetDoseNumber)
-    {
-        final TimePeriod t = getAbsoluteMinimumAgeForTargetDose(targetDoseNumber);
-        if (t == null)
-            return null;
-
-        return t.getTimePeriodStringRepresentation();
-    }
-
-    /**
-     * @return TimePeriod representing the minimum age; null if the TargetDose supplied is null or there is no rule associated with this dose number; and finally, TimePeriod with duration set to 0 if there is no corresponding minimum age.
-     */
-    public TimePeriod getAbsoluteMinimumAgeForTargetDose(final TargetDose pTD)
-    {
-        final String _METHODNAME = "getAbsoluteMinimumAgeForTargetDose(): ";
-        if (pTD == null)
-        {
-            final String errStr = "Invalid parameters supplied";
-            log.debug(_METHODNAME + errStr);
-            return null;
-        }
-
-        final DoseRule seriesDoseRule = obtainDoseRuleForSeriesByTargetDose(pTD);
-        if (seriesDoseRule == null)
-        {
-            final String str = "Corresponding series dose not found";
-            log.debug(_METHODNAME + str);
-            return null;
-        }
-
-        final TimePeriod minimumAge = seriesDoseRule.getAbsoluteMinimumAge();
-        if (minimumAge == null)
-        {
-            if (log.isDebugEnabled())
-                log.debug(_METHODNAME + "No minimum age associated with this dose rule");
-            return TimePeriod.ZERO;
-        }
-
-        return minimumAge;
-
-    }
-
-    /**
-     * Obtain minimum interval in string format year, month, or day. e.g. -
-     * "4y", "5m", "6d"
-     *
-     * @return string representation, or null if none
-     */
-    public String getMinimumIntervalForTargetDoseInStringFormat(final TargetDose pTD)
-    {
-        final String _METHODNAME = "getMinimumIntervalForTargetDoseInStringFormat(): ";
-        final TimePeriod t;
-        try
-        {
-            t = getMinimumIntervalForTargetDose(pTD);
-        }
-        catch (final IllegalArgumentException ie)
-        {
-            log.warn(_METHODNAME + "IllegalArgumentException caught");
-            return null;
-        }
-
-        if (t == null)
-            return null;
-
-        return t.getTimePeriodStringRepresentation();
-    }
-
-    /**
-     * Return the minimum interval for the specified dose; null if there is none
-     *
-     * @return TimePeriod
-     */
-    public TimePeriod getMinimumIntervalForTargetDose(final TargetDose pTD) throws IllegalArgumentException
-    {
-        final String _METHODNAME = "getMinimumIntervalForTargetDose(): ";
-        if (pTD == null)
-        {
-            final String errStr = "Invalid parameters supplied";
-            log.error(_METHODNAME + errStr);
-            throw new IllegalArgumentException(_METHODNAME + errStr);
-        }
-
-        final DoseRule seriesDoseRulePrev = obtainDoseRuleForSeriesByTargetDose(pTD);
-        if (seriesDoseRulePrev == null)
-        {
-            final String str = "Corresponding series dose not found";
-            log.error(_METHODNAME + str);
-            throw new IllegalArgumentException(str);
-        }
-
-        return seriesDoseRulePrev.getMinimumInterval();
-    }
-
-    /**
-     * Obtain minimum interval in string format year, month, or day. e.g. -
-     * "4y", "5m", "6d"
-     *
-     * @return string representation, or null if none
-     */
-    public String getMinimumIntervalForTargetDoseInStringFormat(final int targetDoseNumber)
-    {
-        final String _METHODNAME = "getMinimumIntervalForTargetDoseInStringFormat(): ";
-        final TimePeriod t;
-        try
-        {
-            t = getMinimumIntervalForTargetDose(targetDoseNumber);
-        }
-        catch (final IllegalArgumentException ie)
-        {
-            log.warn(_METHODNAME + "IllegalArgumentException caught");
-            return null;
-        }
-
-        if (t == null)
-            return null;
-
-        return t.getTimePeriodStringRepresentation();
     }
 
     public TimePeriod getMinimumIntervalForTargetDose(final int targetDoseNumber) throws IllegalArgumentException
@@ -2969,93 +2918,6 @@ public class TargetSeries
     }
 
     /**
-     * Obtain minimum interval in string format year, month, or day. e.g. -
-     * "4y", "5m", "6d"
-     *
-     * @return string representation, or null if none
-     */
-    public String getMinimumAgeForTargetDoseInStringFormat(final int targetDoseNumber)
-    {
-        final TimePeriod t = getMinimumAgeForTargetDose(targetDoseNumber);
-        if (t == null)
-            return null;
-
-        return t.getTimePeriodStringRepresentation();
-    }
-
-    /**
-     * @return TimePeriod representing the minimum age; null if the TargetDose
-     * supplied is null or there is no rule associated with this dose
-     * number; and finally, TimePeriod with duration set to 0 if there
-     * is no corresponding minimum age
-     */
-    public TimePeriod getMinimumAgeForTargetDose(final TargetDose pTD)
-    {
-        final String _METHODNAME = "getMinimumAgeForTargetDose(): ";
-        if (pTD == null)
-        {
-            final String errStr = "Invalid parameters supplied";
-            log.debug(_METHODNAME + errStr);
-            return null;
-        }
-
-        final DoseRule seriesDoseRule = obtainDoseRuleForSeriesByTargetDose(pTD);
-        if (seriesDoseRule == null)
-        {
-            final String str = "Corresponding series dose not found";
-            log.debug(_METHODNAME + str);
-            return null;
-        }
-
-        final TimePeriod minimumAge = seriesDoseRule.getMinimumAge();
-        if (minimumAge == null)
-        {
-            if (log.isDebugEnabled())
-                log.debug(_METHODNAME + "No minimum age associated with this dose rule");
-            return TimePeriod.ZERO;
-        }
-
-        return minimumAge;
-
-    }
-
-    /**
-     * @return TimePeriod representing the recommended age; null if the TargetDose
-     * supplied is null or there is no rule associated with this dose
-     * number; and finally, TimePeriod with duration set to 0 if there
-     * is no corresponding minimum age
-     */
-    public TimePeriod getRecommendedAgeForTargetDose(final TargetDose pTD)
-    {
-        final String _METHODNAME = "getRecommendedAgeForTargetDose(): ";
-        if (pTD == null)
-        {
-            final String errStr = "Invalid parameters supplied";
-            log.debug(_METHODNAME + errStr);
-            return null;
-        }
-
-        final DoseRule seriesDoseRule = obtainDoseRuleForSeriesByTargetDose(pTD);
-        if (seriesDoseRule == null)
-        {
-            final String str = "Corresponding series dose not found";
-            log.debug(_METHODNAME + str);
-            return null;
-        }
-
-        final TimePeriod recommendedAge = seriesDoseRule.getEarliestRecommendedAge();
-        if (recommendedAge == null)
-        {
-            if (log.isDebugEnabled())
-                log.debug(_METHODNAME + "No minimum age associated with this dose rule");
-            return TimePeriod.ZERO;
-        }
-
-        return recommendedAge;
-
-    }
-
-    /**
      * @return TimePeriod representing the recommended age; null if the TargetDose
      * supplied is null or there is no rule associated with this dose
      * number; and finally, TimePeriod with duration set to 0 if there
@@ -3088,48 +2950,6 @@ public class TargetSeries
         }
 
         return recommendedAge;
-    }
-
-    /**
-     * Obtain minimum interval in string format year, month, or day. e.g. -
-     * "4y", "5m", "6d"
-     *
-     * @return string representation, or null if none
-     */
-    public String getRecommendedAgeForTargetDoseInStringFormat(final int targetDoseNumber)
-    {
-        final TimePeriod t = getRecommendedAgeForTargetDose(targetDoseNumber);
-        if (t == null)
-            return null;
-
-        return t.getTimePeriodStringRepresentation();
-    }
-
-    /**
-     * Return the recommended interval for the specified dose; null if there is
-     * none
-     *
-     * @return TimePeriod
-     */
-    public TimePeriod getRecommendedIntervalForTargetDose(final TargetDose pTD) throws IllegalArgumentException
-    {
-        final String _METHODNAME = "getRecommendedIntervalForTargetDose(): ";
-        if (pTD == null)
-        {
-            final String errStr = "Invalid parameters supplied";
-            log.error(_METHODNAME + errStr);
-            throw new IllegalArgumentException(_METHODNAME + errStr);
-        }
-
-        final DoseRule seriesDoseRulePrev = obtainDoseRuleForSeriesByTargetDose(pTD);
-        if (seriesDoseRulePrev == null)
-        {
-            final String str = "Corresponding previous series dose not found";
-            log.error(_METHODNAME + str);
-            throw new IllegalArgumentException(str);
-        }
-
-        return seriesDoseRulePrev.getEarliestRecommendedInterval();
     }
 
     /**
@@ -3182,15 +3002,6 @@ public class TargetSeries
         }
 
         return seriesDoseRulePrev.getLatestRecommendedInterval();
-    }
-
-    public String getRecommendedIntervalForTargetDoseInStringFormat(final int targetDoseNumber) throws IllegalArgumentException
-    {
-        final TimePeriod t = getRecommendedIntervalForTargetDose(targetDoseNumber);
-        if (t == null)
-            return null;
-
-        return t.getTimePeriodStringRepresentation();
     }
 
     public int getDoseNumberToRecommend()
@@ -3341,7 +3152,6 @@ public class TargetSeries
             return obtainDoseRuleForSeriesByTargetDose(lTDOfInterest);
 
         return null;
-
     }
 
     /**
@@ -3863,23 +3673,25 @@ public class TargetSeries
      * 1) If the earliest date is present and after the supplied recommendations date, the earliest date is also changed to the supplied recommendations date.
      * 2) If the latest (overdue) date is present and before the supplied recommendations date, then the latest date is changed to the supplied recommendations date.
      * 3) If the supplied recommendations date is null, then the earliest and latest recommendations dates are changed to null.
+     * A supplied date before the target season's configured recommendation start date is moved to that date. The earliest date is not.
      */
     public void setFinalRecommendationDate(final LocalDate pFinalRecommendationDate)
     {
-        this.finalRecommendationDate = pFinalRecommendationDate;
+        final LocalDate adjustedFinalRecommendationDate = applyExplicitSeasonRecommendationStartDate(pFinalRecommendationDate);
+        this.finalRecommendationDate = adjustedFinalRecommendationDate;
         this.liveVirusDatesAccountedForInRecommendedFinalDate.clear();
         this.adjuvantDatesAccountedForInRecommendedFinalDate.clear();
 
-        if (pFinalRecommendationDate != null)
+        if (adjustedFinalRecommendationDate != null)
         {
             // Check to ensure consistency with the earliest date
             LocalDate lDate = getFinalEarliestDate();
-            if (lDate != null && pFinalRecommendationDate.isBefore(lDate))
-                setFinalEarliestDate(pFinalRecommendationDate);
+            if (lDate != null && adjustedFinalRecommendationDate.isBefore(lDate))
+                setFinalEarliestDate(adjustedFinalRecommendationDate);
             // Check to ensure consistency with the latest date
             lDate = getFinalOverdueDate();
-            if (lDate != null && pFinalRecommendationDate.isAfter(lDate))
-                setFinalOverdueDate(pFinalRecommendationDate);
+            if (lDate != null && adjustedFinalRecommendationDate.isAfter(lDate))
+                setFinalOverdueDate(adjustedFinalRecommendationDate);
         }
         else
         {
@@ -3932,6 +3744,15 @@ public class TargetSeries
             if (lDate != null && finalEarliestDate.isAfter(lDate))
                 setFinalOverdueDate(finalEarliestDate);
         }
+    }
+
+    private LocalDate applyExplicitSeasonRecommendationStartDate(final LocalDate date)
+    {
+        if (date == null || targetSeason == null || targetSeason.getSeasonRecommendationStartDate() == null)
+            return date;
+
+        final LocalDate recommendationStartDate = targetSeason.getFullySpecifiedSeasonRecommendationStartDate();
+        return date.isBefore(recommendationStartDate) ? recommendationStartDate : date;
     }
 
     private void addFinalRecommendations(final List<Recommendation> recommendations)

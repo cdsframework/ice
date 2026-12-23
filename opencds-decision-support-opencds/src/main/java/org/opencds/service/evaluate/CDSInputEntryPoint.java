@@ -9,10 +9,9 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import javax.xml.transform.stream.StreamSource;
-
 import org.opencds.common.exceptions.InvalidDriDataFormatException;
 import org.opencds.common.exceptions.OpenCDSRuntimeException;
+import org.opencds.common.utilities.HardenedXml;
 import org.opencds.config.api.pool.UnmarshallerFactory;
 import org.opencds.vmr.v1_0.mappings.utilities.MappingUtility;
 import org.opencds.vmr.v1_0.schema.CDSInput;
@@ -34,7 +33,8 @@ public class CDSInputEntryPoint
         try
         {
             final var unmarshaller = UnmarshallerFactory.create(CDSInput.class);
-            cdsInput = unmarshaller.unmarshal(new StreamSource(new ByteArrayInputStream(inputPayload)), CDSInput.class).getValue();
+            cdsInput =
+                    unmarshaller.unmarshal(HardenedXml.source(new ByteArrayInputStream(inputPayload)), CDSInput.class).getValue();
             validateUniqueIds(cdsInput);
         }
         catch (final JAXBException e)

@@ -27,6 +27,7 @@ import org.opencds.common.exceptions.OpenCDSRuntimeException;
 import org.opencds.common.exceptions.UnrecognizedScopedEntityException;
 import org.opencds.common.structures.EvaluationRequestDataItem;
 import org.opencds.common.structures.EvaluationResponseKMItem;
+import org.opencds.common.structures.RequestProtocol;
 import org.opencds.common.utilities.XMLDateUtility;
 import org.opencds.config.api.ConfigurationService;
 import org.opencds.config.api.KnowledgeRepository;
@@ -60,7 +61,7 @@ public class Evaluation
 
         final List<FinalKMEvaluationResponse> responses =
                 evaluateInternal(configurationService.getKnowledgeRepository(), interactionId.getInteractionId(), evaluationRequest,
-                        LocalDate.now());
+                        LocalDate.now(), RequestProtocol.VMR);
 
         final EvaluationResponse evaluateResponse = new EvaluationResponse();
 
@@ -73,9 +74,11 @@ public class Evaluation
     }
 
     private EvaluationRequestDataItem createEvaluationRequestDataItem(final EvaluationRequest evaluationRequest,
-            final List<DataRequirementItemData> listDRIData, final String interactionId, final LocalDate evalTime)
+            final List<DataRequirementItemData> listDRIData, final String interactionId, final LocalDate evalTime,
+            final RequestProtocol requestProtocol)
     {
         return EvaluationRequestDataItem.builder()
+                .requestProtocol(requestProtocol)
                 .interactionId(interactionId)
                 .evalTime(evalTime)
                 .clientLanguage(evaluationRequest.getClientLanguage())
@@ -90,6 +93,14 @@ public class Evaluation
             final XMLGregorianCalendar specifiedTime, final EvaluationRequest evaluationRequest)
             throws UnrecognizedScopedEntityExceptionFault, EvaluationExceptionFault, DSSRuntimeExceptionFault
     {
+        return evaluateAtSpecifiedTime(interactionId, specifiedTime, evaluationRequest, RequestProtocol.VMR);
+    }
+
+    public EvaluationResponse evaluateAtSpecifiedTime(final InteractionIdentifier interactionId,
+            final XMLGregorianCalendar specifiedTime, final EvaluationRequest evaluationRequest,
+            final RequestProtocol requestProtocol)
+            throws UnrecognizedScopedEntityExceptionFault, EvaluationExceptionFault, DSSRuntimeExceptionFault
+    {
         final long startedAtNanos = System.nanoTime();
         log.debug("II: {} EvaluationSoapService.evaluateAtSpecifiedTime started", interactionId.getInteractionId());
         final long preProcessingStartedAtNanos = System.nanoTime();
@@ -102,7 +113,7 @@ public class Evaluation
 
         final List<FinalKMEvaluationResponse> responses =
                 evaluateInternal(configurationService.getKnowledgeRepository(), interactionId.getInteractionId(), evaluationRequest,
-                        XMLDateUtility.xmlGregorian2Date(specifiedTime));
+                        XMLDateUtility.xmlGregorian2Date(specifiedTime), requestProtocol);
 
         final EvaluationResponse evalAtSpecTimeResponse = new EvaluationResponse();
 
@@ -117,14 +128,14 @@ public class Evaluation
     }
 
     private List<FinalKMEvaluationResponse> evaluateInternal(final KnowledgeRepository kr, final String interactionId,
-            final EvaluationRequest evaluationRequest, final LocalDate specifiedTime)
+            final EvaluationRequest evaluationRequest, final LocalDate specifiedTime, final RequestProtocol requestProtocol)
             throws EvaluationExceptionFault, UnrecognizedScopedEntityExceptionFault, DSSRuntimeExceptionFault
     {
         final List<DataRequirementItemData> listDRIData =
                 new CopyOnWriteArrayList<>(evaluationRequest.getDataRequirementItemData());
 
         final EvaluationRequestDataItem evalRequestDataItem =
-                createEvaluationRequestDataItem(evaluationRequest, listDRIData, interactionId, specifiedTime);
+                createEvaluationRequestDataItem(evaluationRequest, listDRIData, interactionId, specifiedTime, requestProtocol);
 
         final List<EvaluationResponseKMItem> responseKMItems;
         try

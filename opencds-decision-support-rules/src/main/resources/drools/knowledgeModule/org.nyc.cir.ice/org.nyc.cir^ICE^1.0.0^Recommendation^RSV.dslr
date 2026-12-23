@@ -12,7 +12,6 @@ import org.cdsframework.ice.service.ICEFactTypeFinding;
 import org.cdsframework.ice.service.ICELogicHelper;
 import org.cdsframework.ice.service.Recommendation;
 import org.cdsframework.ice.service.RecommendationStatus;
-import org.cdsframework.ice.service.Schedule;
 import org.cdsframework.ice.service.SeriesRules;
 import org.cdsframework.ice.service.TargetDose;
 import org.cdsframework.ice.service.TargetSeries;
@@ -20,7 +19,6 @@ import org.cdsframework.ice.util.TimePeriod;
 import org.cdsframework.ice.util.TimePeriod.DurationType;
 import org.cdsframework.ice.service.Vaccine;
 import org.cdsframework.ice.supportingdatatmp.SupportedFactConcept;
-import org.cdsframework.ice.supportingdata.BaseDataRecommendationReason;
 
 expander ../../knowledgeCommon/org.cdsframework.ice/org.cdsframework^ICE^1.0.0.dsl;
 
@@ -58,7 +56,6 @@ rule "RSV: If the evaluation date is < 6/21/2023 and the Series is not complete,
 			- the Series belongs to the vaccine group "VACCINE_GROUP_CONCEPT.RSV"
 			- the Series is not complete
 		The patient information $oEvaluatedPerson must be known to complete writing this rule
-        	- make note of the Patient's birthdate as $birthDate
         Confirm the date evalTime is before "21-Jun-2023"
 	then
 		Create a Recommendation as $recommendation with Status RecommendationStatus.NOT_RECOMMENDED for the Series $targetSeries
@@ -148,6 +145,7 @@ rule "RSV: If a dose is recommended at >= 8 months and < 20 months, change recom
 		There is a Series $targetSeries
 			- a forecast for the Series has been made and a recommendation date has been determined
 			- the Series belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.RSV"
+			- the Series is not complete
 			- make note of the recommendation date as $recommendationDate
 			- post processing on the Series forecast has not already been run
 		The Patient information $patientInfo must be known to complete writing this rule
@@ -167,6 +165,7 @@ rule "RSV: If a patient is >= 8 months and < 20 months of age, the recommendatio
 	when
 		There is a Series $targetSeries that needs forecasting
 			- the Series belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.RSV"
+			- the Series is not complete
 		The Patient information $patientInfo must be known to complete writing this rule
 			- make note of the Patient's birthdate as $birthDate
 		Confirm elapsed time between $birthDate and evalTime >= "8m" && elapsed time between $birthDate and evalTime < "20m"

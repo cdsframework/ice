@@ -82,8 +82,13 @@ class TargetSeriesConversionTest
                 pastSeason.obtainDoseRuleForSeriesByTargetDose(dose6).getAbsoluteMaximumAge().getTimePeriodStringRepresentation());
         assertNotSame(adultDoseRule, pastSeason.obtainDoseRuleForSeriesByTargetDose(dose6));
         assertNotSame(olderAdultSecondDoseRule, pastSeason.getSeriesRules().getSeriesDoseRuleByDoseNumber(2));
-        assertNotSame(olderAdultFirstDoseRule.getAbsoluteMinimumInterval(),
-                pastSeason.obtainDoseRuleForSeriesByTargetDose(dose6).getAbsoluteMinimumInterval());
+        final DoseRule convertedFirstDoseRule = pastSeason.obtainDoseRuleForSeriesByTargetDose(dose6);
+        assertNotSame(olderAdultFirstDoseRule.getDoseRuleIntervals().getFirst(),
+                convertedFirstDoseRule.getDoseRuleIntervals().getFirst());
+        assertEquals("6m-4d", convertedFirstDoseRule.getAbsoluteMinimumInterval().getTimePeriodStringRepresentation());
+
+        convertedFirstDoseRule.setAbsoluteMinimumInterval(new TimePeriod("7m"));
+        assertEquals("6m-4d", olderAdultFirstDoseRule.getAbsoluteMinimumInterval().getTimePeriodStringRepresentation());
 
         final TargetSeries olderAdultCurrentSeason = new TargetSeries(olderAdultRules, schedule, person);
         final TargetDose dose7 = dose(olderAdultCurrentSeason, LocalDate.of(2026, 9, 29));
@@ -129,6 +134,8 @@ class TargetSeriesConversionTest
         assertEquals(2, series.getSeriesRules().getNumberOfDosesInSeries());
         final DoseRule convertedFirstDoseRule = series.getSeriesRules().getSeriesDoseRuleByDoseNumber(1);
         assertNotSame(olderAdultFirstDoseRule, convertedFirstDoseRule);
+        assertNotSame(olderAdultFirstDoseRule.getDoseRuleIntervals().getFirst(),
+                convertedFirstDoseRule.getDoseRuleIntervals().getFirst());
         assertEquals("65y", convertedFirstDoseRule.getAbsoluteMinimumAge().getTimePeriodStringRepresentation());
         assertNull(convertedFirstDoseRule.getAbsoluteMaximumAge());
         assertEquals("2m-4d", convertedFirstDoseRule.getAbsoluteMinimumInterval().getTimePeriodStringRepresentation());

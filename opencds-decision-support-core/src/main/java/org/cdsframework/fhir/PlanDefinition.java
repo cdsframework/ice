@@ -5,7 +5,7 @@ import java.util.List;
 import lombok.Builder;
 import lombok.Singular;
 
-@Builder
+@Builder(toBuilder = true)
 public record PlanDefinition(String id,
                              String resourceType,
                              Meta meta,
@@ -17,12 +17,14 @@ public record PlanDefinition(String id,
                              String title,
                              CodeableConcept type,
                              String status,
+                             @Singular("library")
+                             List<String> library,
                              @Singular("action")
                              List<Action> action,
                              @Singular("extension")
                              List<Extension> extension) implements FhirResource
 {
-    @Builder
+    @Builder(toBuilder = true)
     public record Action(String id,
                          String title,
                          @Singular("relatedAction")

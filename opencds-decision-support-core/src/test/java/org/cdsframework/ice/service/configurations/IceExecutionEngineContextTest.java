@@ -85,7 +85,8 @@ class IceExecutionEngineContextTest
 
         final LocalDate evaluationDate = LocalDate.of(2021, 1, 1);
         final EvaluationContext evaluationContext =
-                new EvaluationContext("patient", evaluationDate, null, "en", null, Set.of(), Map.of(), Map.of(), mappedFacts, null);
+                new EvaluationContext("patient", evaluationDate, null, "en", null, Set.of(), Map.of(), Map.of(), mappedFacts, null,
+                        null);
         final Map<String, Collection<Object>> insertedFacts =
                 new IceExecutionEngineContext().setEvaluationContext(evaluationContext)
                         .getInput()

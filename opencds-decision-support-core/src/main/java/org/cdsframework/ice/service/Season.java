@@ -70,12 +70,16 @@ public class Season
         lS.associatedVaccineGroup = pS.associatedVaccineGroup;
         lS.definedBySeriesTableRules = pS.definedBySeriesTableRules;
         lS.seasonStartDate = pS.seasonStartDate;
+        lS.seasonRecommendationStartDate = pS.seasonRecommendationStartDate;
         lS.seasonEndDate = pS.seasonEndDate;
         lS.offSeasonEndDate = pS.offSeasonEndDate;
         lS.defaultSeason = pS.defaultSeason;
         lS.defaultStartMonthAndDay = pS.defaultStartMonthAndDay;
         lS.defaultEndMonthAndDay = pS.defaultEndMonthAndDay;
         lS.offSeasonPermitted = pS.offSeasonPermitted;
+        lS.implicitSeasonTemplateName = pS.implicitSeasonTemplateName;
+        lS.outputStartDate = pS.outputStartDate;
+        lS.outputEndDate = pS.outputEndDate;
 
         return lS;
     }
@@ -124,8 +128,12 @@ public class Season
         if (seasonName == null)
             seasonName = "automated";
 
-        return new Season(seasonName, pSeason.associatedVaccineGroup, pSeason.isDefinedBySeriesTableRules(), defaultStartMonth,
-                defaultStartDay, startYear, defaultEndMonth, defaultEndDay, endYear);
+        final Season fullySpecified =
+                new Season(seasonName, pSeason.associatedVaccineGroup, pSeason.isDefinedBySeriesTableRules(), defaultStartMonth,
+                        defaultStartDay, startYear, defaultEndMonth, defaultEndDay, endYear);
+        fullySpecified.outputStartDate = pSeason.outputStartDate;
+        fullySpecified.outputEndDate = pSeason.outputEndDate;
+        return fullySpecified;
     }
 
     /**
@@ -215,6 +223,7 @@ public class Season
     private String seasonName;
     @EqualsAndHashCode.Include
     private LocalDate seasonStartDate;
+    private LocalDate seasonRecommendationStartDate;
     @EqualsAndHashCode.Include
     private LocalDate seasonEndDate;
     private LocalDate offSeasonEndDate;
@@ -229,6 +238,11 @@ public class Season
     private MonthDay defaultEndMonthAndDay;
     @EqualsAndHashCode.Include
     private String associatedVaccineGroup;
+    // Explicit season from which an implicit annual season was generated; null for explicit and default seasons.
+    private String implicitSeasonTemplateName;
+    // Inclusive date range outside which the season is evaluated but not reported; null leaves that side unbounded.
+    private LocalDate outputStartDate;
+    private LocalDate outputEndDate;
 
     /**
      * Creates a fully-specified Season with a start and end dates (month/day/year). Off-season end dates permitted by default.
@@ -283,6 +297,16 @@ public class Season
     public String getVaccineGroup()
     {
         return associatedVaccineGroup;
+    }
+
+    /**
+     * Returns true when the season is reported for the supplied date: the administration date of an evaluated shot or the
+     * evaluation date of a recommendation. A date outside the season's output range is still evaluated against the season.
+     */
+    public boolean isOutputForDate(final LocalDate date)
+    {
+        return date == null || (outputStartDate == null || !date.isBefore(outputStartDate)) && (outputEndDate == null
+                || !date.isAfter(outputEndDate));
     }
 
     /**
@@ -423,11 +447,29 @@ public class Season
     }
 
     /**
+     * Returns the name of the configured season whose rules apply to this season: the explicit season an implicit annual season
+     * was generated from, otherwise this season's own name.
+     */
+    public String getSourceSeasonName()
+    {
+        return implicitSeasonTemplateName != null ? implicitSeasonTemplateName : seasonName;
+    }
+
+    /**
      * If NOT a default season, returns the season start date as a LocalDate. If a default season, null is returned.
      */
     public LocalDate getFullySpecifiedSeasonStartDate()
     {
         return seasonStartDate;
+    }
+
+    /**
+     * Returns the date on which recommendations may begin for a fully specified season. Seasons without an explicit
+     * recommendation start date use the season start date.
+     */
+    public LocalDate getFullySpecifiedSeasonRecommendationStartDate()
+    {
+        return seasonRecommendationStartDate != null ? seasonRecommendationStartDate : seasonStartDate;
     }
 
     /**

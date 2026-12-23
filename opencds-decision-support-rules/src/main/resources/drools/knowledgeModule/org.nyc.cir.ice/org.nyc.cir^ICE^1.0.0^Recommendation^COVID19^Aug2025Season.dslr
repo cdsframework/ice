@@ -13,7 +13,6 @@ import org.cdsframework.ice.service.ICELogicHelper;
 import org.cdsframework.ice.service.Recommendation;
 import org.cdsframework.ice.service.RecommendationStatus;
 import org.cdsframework.ice.service.Season;
-import org.cdsframework.ice.service.Schedule;
 import org.cdsframework.ice.service.SeriesRules;
 import org.cdsframework.ice.service.TargetDose;
 import org.cdsframework.ice.service.TargetSeries;
@@ -21,7 +20,6 @@ import org.cdsframework.ice.util.TimePeriod;
 import org.cdsframework.ice.util.TimePeriod.DurationType;
 import org.cdsframework.ice.service.Vaccine;
 import org.cdsframework.ice.supportingdatatmp.SupportedFactConcept;
-import org.cdsframework.ice.supportingdata.BaseDataRecommendationReason;
 
 expander ../../knowledgeCommon/org.cdsframework.ice/org.cdsframework^ICE^1.0.0.dsl;
 
@@ -51,50 +49,6 @@ end
 /**
  * General Rules for the 2025-2026 Season End
  */
-
-/**
- * General Rules for the 2026-2027 Season Recommendation Start
- */
-
-rule "COVID-19(Aug2025): For an incomplete 2026-2027 seasonal series with an earliest date before 02-Sep-2026, enforce the earliest-date floor"
-    dialect "mvel"
-    ruleflow-group "RecommendationForecast^postCustomRecommendationCheck^COVID_19_AUG_2025_SEASON"
-when
-    There is a Series $targetSeries
-        - the Series belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.COVID_19"
-        - the Series belongs to the Season with name "SUPPORTED_SEASON.COVID_19_AUG_2026_SEASON"
-        - the Series is not complete
-        - a forecast for the Series has been made and a recommendation date has been determined
-        - post processing on the Series forecast has not already been run
-        - make note of the earliest date as $earliestDate
-    Confirm the date $earliestDate is before "02-Sep-2026"
-then
-    Create a Recommendation as $recommendation for the Series $targetSeries
-    Set the recommendation Earliest Forecast Date for $recommendation to "02-Sep-2026"
-    Include the Recommendation $recommendation for Consideration in the final forecast of the Series
-    Record that this Series Rule was Processed for the TargetSeries $targetSeries
-    Log that this Series Rule fired for the Series $targetSeries
-end
-
-rule "COVID-19(Aug2025): For an incomplete 2026-2027 seasonal series with a recommendation date before 02-Sep-2026, enforce the recommendation-date floor"
-    dialect "mvel"
-    ruleflow-group "RecommendationForecast^postCustomRecommendationCheck^COVID_19_AUG_2025_SEASON"
-when
-    There is a Series $targetSeries
-        - the Series belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.COVID_19"
-        - the Series belongs to the Season with name "SUPPORTED_SEASON.COVID_19_AUG_2026_SEASON"
-        - the Series is not complete
-        - a forecast for the Series has been made and a recommendation date has been determined
-        - post processing on the Series forecast has not already been run
-        - make note of the recommendation date as $recommendationDate
-    Confirm the date $recommendationDate is before "02-Sep-2026"
-then
-    Create a Recommendation as $recommendation for the Series $targetSeries
-    Set the recommendation Recommended Forecast Date for $recommendation to "02-Sep-2026"
-    Include the Recommendation $recommendation for Consideration in the final forecast of the Series
-    Record that this Series Rule was Processed for the TargetSeries $targetSeries
-    Log that this Series Rule fired for the Series $targetSeries
-end
 
 /**
  * Series: Seasonal 1-dose COVID-19 Series (2-64 years) and Seasonal 2-dose COVID-19 Series (>= 65 years) Start
@@ -733,6 +687,7 @@ when
         - the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.COVID_19"
         - the vaccine administered a member of ("VACCINE_CVX_213","VACCINE_CVX_308","VACCINE_CVX_309","VACCINE_CVX_310","VACCINE_CVX_311","VACCINE_CVX_312","VACCINE_CVX_313", "VACCINE_CVX_334")
         - the shot is not ignored
+        - that has already been evaluated and whose Shot Validity Status is VALID
         - the administration date of the shot is < $mostRecentPriorSeasonShotDate
     There is an administered shot $mostRecentShot
         - the shot belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.COVID_19"

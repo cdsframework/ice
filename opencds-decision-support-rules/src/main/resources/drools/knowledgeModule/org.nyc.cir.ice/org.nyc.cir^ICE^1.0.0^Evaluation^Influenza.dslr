@@ -46,6 +46,7 @@ rule "Influenza: 24 day absolute minimum interval between target dose 1 in curre
 			 - the shot does not belong to the series $associatedTargetSeries
 			 - that has already been evaluated
 			 - the administration date of the shot is > $priorAdministrationDate
+			 - the administration date of the shot is < $dtSeasonStartDate
 		Confirm Elapsed time between $priorAdministrationDate and $dtAdministrationDate < "24d"
 	then
 		Include the reason for shot $currentShot Invalid due to "Below Minimum Interval"
@@ -59,7 +60,6 @@ rule "Influenza: Evaluate the Influenza Shot as Outside Flu Season if it does no
 	when
 		There is an Administered Shot $currentShot that needs to be evaluated
 			- the shot belongs to the vaccine group "VACCINE_GROUP_CONCEPT.INFLUENZA"
-			- make note of the date this shot was administered as $dtAdministrationDateCurrentDose
 			- make note of the Associated Series as $associatedTargetSeries
 		There is a Series $targetSeries identified by $associatedTargetSeries
 			- the Series belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.INFLUENZA"

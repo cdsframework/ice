@@ -172,7 +172,7 @@ class IcePropertiesSeriesOutputTest
     @ValueSource(strings = { "", "false", "true" })
     void checksRemovedSeriesInformationSettingForCanonicalKnowledgeBase(final String removedValue)
     {
-        final String knowledgeBase = "[https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0]";
+        final String knowledgeBase = "[https://terminology.cdsframework.org/PlanDefinition/ice-forecast]";
         final String removedProperty = "ice.knowledge-bases.%s.output-series-information".formatted(knowledgeBase);
         final Map<String, String> values = new HashMap<>();
         for (final String setting : knowledgeBaseDefaults(knowledgeBase))

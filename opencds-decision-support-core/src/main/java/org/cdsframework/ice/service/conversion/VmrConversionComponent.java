@@ -87,8 +87,6 @@ public class VmrConversionComponent
     private static final String XML_ROOT_CDS_INPUT = "cdsInput";
     private static final String CVX_OID = "2.16.840.1.113883.12.292";
     private static final String FHIR_CVX_SYSTEM = "http://hl7.org/fhir/sid/cvx";
-    private static final String CONTEXTUAL_CONDITION_OBSERVATION_FOCUS_PROPERTY = "observationFocus";
-    private static final String CONTEXTUAL_CONDITION_OBSERVATION_VALUE_PROPERTY = "observationValue";
     private static final String SERIES_SELECTION_TYPE_CODE_SYSTEM = "2.16.840.1.113883.3.795.12.100.501";
     private static final String SERIES_DISPLAY_OPTIONS_FOCUS_CODE = "SERIES_DISPLAY_OPTIONS";
     private static final String SERIES_DISPLAY_OPTIONS_FOCUS_CODE_SYSTEM = "2.16.840.1.113883.3.795.12.100.500";
@@ -334,7 +332,8 @@ public class VmrConversionComponent
     {
         final String knowledgeBaseCanonical = requestContext.knowledgeBaseCanonical();
         final String kmId = supportingDataService.getKmIdFromKnowledgeBaseUrl(knowledgeBaseCanonical);
-        return new KnowledgeBaseContext(knowledgeBaseCanonical, kmId, supportingDataService.parseKmEntityIdentifier(kmId));
+        return new KnowledgeBaseContext(supportingDataService.getReportedKnowledgeBaseCanonical(knowledgeBaseCanonical), kmId,
+                supportingDataService.parseKmEntityIdentifier(kmId));
     }
 
     private RequestContext parseRequestContext(final Parameters parameters)
@@ -467,17 +466,9 @@ public class VmrConversionComponent
                 .flatMap(Collection::stream)
                 .findFirst()
                 .orElse(null);
-        if (coding != null)
-        {
-            final boolean hasObservationFocus = supportingDataService.getConceptPropertyCoding(knowledgeBaseContext.kmId(),
-                    ICEConceptType.CONTEXTUAL_CONDITION.getIceConceptTypeValue(), coding.system(), coding.code(),
-                    CONTEXTUAL_CONDITION_OBSERVATION_FOCUS_PROPERTY).isPresent();
-            final boolean hasObservationValue = supportingDataService.getConceptPropertyCoding(knowledgeBaseContext.kmId(),
-                    ICEConceptType.CONTEXTUAL_CONDITION.getIceConceptTypeValue(), coding.system(), coding.code(),
-                    CONTEXTUAL_CONDITION_OBSERVATION_VALUE_PROPERTY).isPresent();
-            if (hasObservationFocus && hasObservationValue)
-                return true;
-        }
+        if (coding != null && supportingDataService.isCodeSupportedInCodeSystem(knowledgeBaseContext.kmId(),
+                ICEConceptType.CONTEXTUAL_CONDITION.getIceConceptTypeValue(), coding.system(), coding.code()))
+            return true;
 
         final String contextualConditionCode = coding != null && StringUtils.hasText(coding.code()) ? coding.code() : "<missing>";
         log.warn("Unsupported contextual-condition code '{}' was provided; observation was ignored.", contextualConditionCode);
@@ -922,7 +913,9 @@ public class VmrConversionComponent
         return CodeableConcept.builder().coding(concept.coding()).text(display).build();
     }
 
-    /** The number of doses in the selected series. */
+    /**
+     * The number of doses in the selected series.
+     */
     private CodeableConcept seriesDoses(final String kmId, final SeriesSelectionInfo seriesSelectionInfo)
     {
         return Optional.ofNullable(seriesSelectionInfo)
@@ -1034,7 +1027,9 @@ public class VmrConversionComponent
         return toProtocolContext(kmId, seriesSelectionInfo, seasonInfo, series, seriesDoses, extensions);
     }
 
-    /** The FHIR series values; the engine's remaining count is seriesDosesRemaining, and seriesDoses is the series size. */
+    /**
+     * The FHIR series values; the engine's remaining count is seriesDosesRemaining, and seriesDoses is the series size.
+     */
     private ProtocolContext toProtocolContext(final String kmId, final SeriesSelectionInfo seriesSelectionInfo,
             final SeasonInfo seasonInfo, final String seriesDisplay, final CodeableConcept seriesDosesRemaining,
             final List<Extension> extensions)

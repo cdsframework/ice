@@ -45,7 +45,7 @@ public class ICESupportingDataConfigurationValidationTest
         Mockito.when(supportedCdsConcepts.getCdsConceptsAssociatedWithICEConceptType(ICEConceptType.SEASON)).thenReturn(seasonsMap);
 
         final Map<String, IceProperties.SeasonOverride> seasonOverrides =
-                Map.of("NonExistentSeason", new IceProperties.SeasonOverride(null, null, null, null));
+                Map.of("NonExistentSeason", new IceProperties.SeasonOverride(null, null, null, null, null));
 
         final InconsistentConfigurationException exception = Assertions.assertThrows(InconsistentConfigurationException.class,
                 () -> supportedSeasons.initializeFromCdsLists(seasonOverrides));
@@ -59,7 +59,7 @@ public class ICESupportingDataConfigurationValidationTest
         final Series series = new Series("Series1", "Series1", null, "Series1");
         final SeriesData seriesData =
                 new SeriesData(series, 1, false, Map.of(), Map.of("VG1", new VaccineGroup("VG1", "VG1", null, "VG1")), 1, null,
-                        null, false, Map.of(), Map.of());
+                        null, false, Map.of(), List.of());
 
         final Map<String, IceProperties.SeriesOverride> seriesOverrides =
                 Map.of("NonExistentSeries", new IceProperties.SeriesOverride(Map.of(), Map.of(), 1, false, List.of()));
@@ -102,23 +102,6 @@ public class ICESupportingDataConfigurationValidationTest
                         vaccineOverrides));
         Assertions.assertEquals(
                 "Series vaccine override key(s) for series 'Series1', dose '1' do not reference vaccine codes for doses for the series: V2",
-                exception.getMessage());
-    }
-
-    @Test
-    public void testOverrideDoseIntervalsMap_InvalidIntervalOverrideKey_ThrowsException()
-    {
-        final DoseInterval interval = new DoseInterval(1, 2, null, null, null, null);
-        final Map<String, DoseInterval> originalDoseIntervals = Map.of("1-2", interval);
-
-        final Map<Integer, Map<Integer, IceProperties.SeriesDoseIntervalOverride>> doseIntervalOverrides =
-                Map.of(1, Map.of(3, new IceProperties.SeriesDoseIntervalOverride(null, null, null, null)));
-
-        final InconsistentConfigurationException exception = Assertions.assertThrows(InconsistentConfigurationException.class,
-                () -> ReflectionTestUtils.invokeMethod(configuration, "overrideDoseIntervalsMap", "Series1", originalDoseIntervals,
-                        doseIntervalOverrides));
-        Assertions.assertEquals(
-                "Dose interval override (from: 1, to: 3) for series 'Series1' does not reference an existing dose interval",
                 exception.getMessage());
     }
 }

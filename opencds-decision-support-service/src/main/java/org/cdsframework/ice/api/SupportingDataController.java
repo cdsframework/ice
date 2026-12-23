@@ -9,6 +9,7 @@ import org.cdsframework.fhir.PlanDefinition;
 import org.cdsframework.ice.config.CdsEngineProperties;
 import org.cdsframework.ice.service.SupportingDataService;
 import org.cdsframework.ice.supportingdata.ICEConceptType;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,6 +25,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 
@@ -31,25 +33,23 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/cds/supporting-data")
-@Tag(name = "Supporting Data", description = "Read-only endpoints for ICE module plan definitions and supporting data.")
+@Tag(name = "Supporting Data", description = "Read-only endpoints for ICE knowledge base plan definitions and supporting data.")
 public class SupportingDataController
 {
-    private static final String MODULE_CANONICAL_EXAMPLE = "https://terminology.cdsframework.org/PlanDefinition/ice-forecast";
-    private static final String MODULE_VERSION_EXAMPLE = "1.0.0";
     private static final String CODE_SYSTEM_NAME_EXAMPLE = "SUPPORTED_VACCINES";
 
     private final CdsEngineProperties cdsEngineProperties;
     private final SupportingDataService supportingDataService;
 
-    @Operation(operationId = "getModulePlanDefinitions", summary = "List supported module PlanDefinitions",
-               description = "Returns all configured PlanDefinition resources that identify supported ICE modules.")
+    @Operation(operationId = "getKnowledgeBasePlanDefinitions", summary = "List supported knowledge base PlanDefinitions",
+               description = "Returns all configured PlanDefinition resources that identify supported ICE knowledge bases.")
     @ApiResponses(value = { @ApiResponse(responseCode = "200", description = "PlanDefinitions returned successfully.",
                                          content = @Content(mediaType = "application/json", array = @ArraySchema(
                                                  schema = @Schema(implementation = PlanDefinition.class)),
                                                             examples = @ExampleObject(name = "PlanDefinitions",
-                                                                                      value = SupportingDataOpenApiExamples.MODULE_PLAN_DEFINITIONS_RESPONSE))) })
-    @GetMapping("/module-plan-definitions")
-    public Collection<PlanDefinition> getModulePlanDefinitions()
+                                                                                      value = SupportingDataOpenApiExamples.KNOWLEDGE_BASE_PLAN_DEFINITIONS_RESPONSE))) })
+    @GetMapping("/knowledge-base-plan-definitions")
+    public Collection<PlanDefinition> getKnowledgeBasePlanDefinitions()
     {
         return cdsEngineProperties.getKnowledgeBaseDefinitionMap()
                 .values()
@@ -65,16 +65,13 @@ public class SupportingDataController
                                                             schema = @Schema(implementation = CodeSystem.class),
                                                             examples = @ExampleObject(name = "CodeSystem",
                                                                                       value = SupportingDataOpenApiExamples.CODE_SYSTEM_RESPONSE))),
-            @ApiResponse(responseCode = "404", description = "Module or code system was not found.") })
+            @ApiResponse(responseCode = "404",
+                         description = "Knowledge base or code system was not found, or the knowledge base version is unsupported.") })
     @GetMapping("/diseases")
-    public CodeSystem diseases(
-            @Parameter(description = "PlanDefinition canonical URL without version.", example = MODULE_CANONICAL_EXAMPLE)
-            @RequestParam @NotBlank final String moduleCanonical,
-            @Parameter(description = "PlanDefinition version.", example = MODULE_VERSION_EXAMPLE) @RequestParam @NotBlank
-            final String moduleVersion)
+    public CodeSystem diseases(@Valid @ParameterObject final KnowledgeBaseRequest knowledgeBase)
     {
-        return supportingDataService.lookupCodeSystemFromCanonicalUrlVersion(moduleCanonical, moduleVersion,
-                ICEConceptType.DISEASE.getIceConceptTypeValue());
+        return supportingDataService.lookupCodeSystemFromCanonicalUrlVersion(knowledgeBase.knowledgeBaseCanonical(),
+                knowledgeBase.knowledgeBaseVersion(), ICEConceptType.DISEASE.getIceConceptTypeValue());
     }
 
     @Operation(operationId = "getVaccineGroupsCodeSystem", summary = "Get vaccine-groups code system")
@@ -83,16 +80,13 @@ public class SupportingDataController
                                                             schema = @Schema(implementation = CodeSystem.class),
                                                             examples = @ExampleObject(name = "CodeSystem",
                                                                                       value = SupportingDataOpenApiExamples.CODE_SYSTEM_RESPONSE))),
-            @ApiResponse(responseCode = "404", description = "Module or code system was not found.") })
+            @ApiResponse(responseCode = "404",
+                         description = "Knowledge base or code system was not found, or the knowledge base version is unsupported.") })
     @GetMapping("/vaccine-groups")
-    public CodeSystem vaccineGroups(
-            @Parameter(description = "PlanDefinition canonical URL without version.", example = MODULE_CANONICAL_EXAMPLE)
-            @RequestParam @NotBlank final String moduleCanonical,
-            @Parameter(description = "PlanDefinition version.", example = MODULE_VERSION_EXAMPLE) @RequestParam @NotBlank
-            final String moduleVersion)
+    public CodeSystem vaccineGroups(@Valid @ParameterObject final KnowledgeBaseRequest knowledgeBase)
     {
-        return supportingDataService.lookupCodeSystemFromCanonicalUrlVersion(moduleCanonical, moduleVersion,
-                ICEConceptType.VACCINE_GROUP.getIceConceptTypeValue());
+        return supportingDataService.lookupCodeSystemFromCanonicalUrlVersion(knowledgeBase.knowledgeBaseCanonical(),
+                knowledgeBase.knowledgeBaseVersion(), ICEConceptType.VACCINE_GROUP.getIceConceptTypeValue());
     }
 
     @Operation(operationId = "getVaccinesCodeSystem", summary = "Get vaccines code system")
@@ -101,16 +95,13 @@ public class SupportingDataController
                                                             schema = @Schema(implementation = CodeSystem.class),
                                                             examples = @ExampleObject(name = "CodeSystem",
                                                                                       value = SupportingDataOpenApiExamples.CODE_SYSTEM_RESPONSE))),
-            @ApiResponse(responseCode = "404", description = "Module or code system was not found.") })
+            @ApiResponse(responseCode = "404",
+                         description = "Knowledge base or code system was not found, or the knowledge base version is unsupported.") })
     @GetMapping("/vaccines")
-    public CodeSystem vaccines(
-            @Parameter(description = "PlanDefinition canonical URL without version.", example = MODULE_CANONICAL_EXAMPLE)
-            @RequestParam @NotBlank final String moduleCanonical,
-            @Parameter(description = "PlanDefinition version.", example = MODULE_VERSION_EXAMPLE) @RequestParam @NotBlank
-            final String moduleVersion)
+    public CodeSystem vaccines(@Valid @ParameterObject final KnowledgeBaseRequest knowledgeBase)
     {
-        return supportingDataService.lookupCodeSystemFromCanonicalUrlVersion(moduleCanonical, moduleVersion,
-                ICEConceptType.VACCINE.getIceConceptTypeValue());
+        return supportingDataService.lookupCodeSystemFromCanonicalUrlVersion(knowledgeBase.knowledgeBaseCanonical(),
+                knowledgeBase.knowledgeBaseVersion(), ICEConceptType.VACCINE.getIceConceptTypeValue());
     }
 
     @Operation(operationId = "getSeasonsCodeSystem", summary = "Get seasons code system")
@@ -119,16 +110,13 @@ public class SupportingDataController
                                                             schema = @Schema(implementation = CodeSystem.class),
                                                             examples = @ExampleObject(name = "CodeSystem",
                                                                                       value = SupportingDataOpenApiExamples.CODE_SYSTEM_RESPONSE))),
-            @ApiResponse(responseCode = "404", description = "Module or code system was not found.") })
+            @ApiResponse(responseCode = "404",
+                         description = "Knowledge base or code system was not found, or the knowledge base version is unsupported.") })
     @GetMapping("/seasons")
-    public CodeSystem seasons(
-            @Parameter(description = "PlanDefinition canonical URL without version.", example = MODULE_CANONICAL_EXAMPLE)
-            @RequestParam @NotBlank final String moduleCanonical,
-            @Parameter(description = "PlanDefinition version.", example = MODULE_VERSION_EXAMPLE) @RequestParam @NotBlank
-            final String moduleVersion)
+    public CodeSystem seasons(@Valid @ParameterObject final KnowledgeBaseRequest knowledgeBase)
     {
-        return supportingDataService.lookupCodeSystemFromCanonicalUrlVersion(moduleCanonical, moduleVersion,
-                ICEConceptType.SEASON.getIceConceptTypeValue());
+        return supportingDataService.lookupCodeSystemFromCanonicalUrlVersion(knowledgeBase.knowledgeBaseCanonical(),
+                knowledgeBase.knowledgeBaseVersion(), ICEConceptType.SEASON.getIceConceptTypeValue());
     }
 
     @Operation(operationId = "getSeriesCodeSystem", summary = "Get series code system")
@@ -137,16 +125,13 @@ public class SupportingDataController
                                                             schema = @Schema(implementation = CodeSystem.class),
                                                             examples = @ExampleObject(name = "CodeSystem",
                                                                                       value = SupportingDataOpenApiExamples.CODE_SYSTEM_RESPONSE))),
-            @ApiResponse(responseCode = "404", description = "Module or code system was not found.") })
+            @ApiResponse(responseCode = "404",
+                         description = "Knowledge base or code system was not found, or the knowledge base version is unsupported.") })
     @GetMapping("/series")
-    public CodeSystem series(
-            @Parameter(description = "PlanDefinition canonical URL without version.", example = MODULE_CANONICAL_EXAMPLE)
-            @RequestParam @NotBlank final String moduleCanonical,
-            @Parameter(description = "PlanDefinition version.", example = MODULE_VERSION_EXAMPLE) @RequestParam @NotBlank
-            final String moduleVersion)
+    public CodeSystem series(@Valid @ParameterObject final KnowledgeBaseRequest knowledgeBase)
     {
-        return supportingDataService.lookupCodeSystemFromCanonicalUrlVersion(moduleCanonical, moduleVersion,
-                ICEConceptType.SERIES.getIceConceptTypeValue());
+        return supportingDataService.lookupCodeSystemFromCanonicalUrlVersion(knowledgeBase.knowledgeBaseCanonical(),
+                knowledgeBase.knowledgeBaseVersion(), ICEConceptType.SERIES.getIceConceptTypeValue());
     }
 
     @Operation(operationId = "getSeriesPlanDefinitions", summary = "Get series PlanDefinition resources")
@@ -155,17 +140,12 @@ public class SupportingDataController
                                                             schema = @Schema(implementation = Map.class),
                                                             examples = @ExampleObject(name = "SeriesPlanDefinitions",
                                                                                       value = SupportingDataOpenApiExamples.SERIES_PLAN_DEFINITIONS_RESPONSE))),
-            @ApiResponse(responseCode = "404", description = "Module was not found.") })
+            @ApiResponse(responseCode = "404", description = "Knowledge base was not found, or its version is unsupported.") })
     @GetMapping("/series-plan-definition")
-    public Collection<PlanDefinition> seriesPlanDefinitions(
-            @Parameter(description = "PlanDefinition canonical URL without version.", example = MODULE_CANONICAL_EXAMPLE)
-            @RequestParam @NotBlank final String moduleCanonical,
-            @Parameter(description = "PlanDefinition version.", example = MODULE_VERSION_EXAMPLE) @RequestParam @NotBlank
-            final String moduleVersion)
+    public Collection<PlanDefinition> seriesPlanDefinitions(@Valid @ParameterObject final KnowledgeBaseRequest knowledgeBase)
     {
-        return supportingDataService.getKnowledgeBaseFromCanonicalUrlVersion(moduleCanonical, moduleVersion)
-                .planDefinitions()
-                .values();
+        return supportingDataService.getPlanDefinitionsFromCanonicalUrlVersion(knowledgeBase.knowledgeBaseCanonical(),
+                knowledgeBase.knowledgeBaseVersion());
     }
 
     @Operation(operationId = "getCodeSystemByName", summary = "Get a code system by name")
@@ -174,16 +154,14 @@ public class SupportingDataController
                                                             schema = @Schema(implementation = CodeSystem.class),
                                                             examples = @ExampleObject(name = "CodeSystem",
                                                                                       value = SupportingDataOpenApiExamples.CODE_SYSTEM_RESPONSE))),
-            @ApiResponse(responseCode = "404", description = "Module or code system was not found.") })
+            @ApiResponse(responseCode = "404",
+                         description = "Knowledge base or code system was not found, or the knowledge base version is unsupported.") })
     @GetMapping("/code-system")
-    public CodeSystem codeSystem(
-            @Parameter(description = "PlanDefinition canonical URL without version.", example = MODULE_CANONICAL_EXAMPLE)
-            @RequestParam @NotBlank final String moduleCanonical,
-            @Parameter(description = "PlanDefinition version.", example = MODULE_VERSION_EXAMPLE) @RequestParam @NotBlank
-            final String moduleVersion,
+    public CodeSystem codeSystem(@Valid @ParameterObject final KnowledgeBaseRequest knowledgeBase,
             @Parameter(description = "Code system name.", example = CODE_SYSTEM_NAME_EXAMPLE) @RequestParam @NotBlank
             final String name)
     {
-        return supportingDataService.lookupCodeSystemFromCanonicalUrlVersion(moduleCanonical, moduleVersion, name);
+        return supportingDataService.lookupCodeSystemFromCanonicalUrlVersion(knowledgeBase.knowledgeBaseCanonical(),
+                knowledgeBase.knowledgeBaseVersion(), name);
     }
 }

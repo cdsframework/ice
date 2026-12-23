@@ -3,9 +3,6 @@ package org.cdsframework.ice.service.conversion;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,6 +39,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.core.JacksonException;
 import tools.jackson.dataformat.xml.XmlMapper;
 
 @Slf4j
@@ -108,11 +106,11 @@ public class ConfiguredVmrScheduleFlagEvaluationRequestProcessor implements Eval
 
     private static CDSInput readPayload(final byte[] payload)
     {
-        try (final Reader reader = new InputStreamReader(new ByteArrayInputStream(payload), StandardCharsets.UTF_8))
+        try
         {
-            return xmlMapper.readValue(reader, CDSInput.class);
+            return xmlMapper.readValue(payload, CDSInput.class);
         }
-        catch (final IOException e)
+        catch (final JacksonException e)
         {
             throw new IllegalArgumentException("Failed to parse VMR payload", e);
         }

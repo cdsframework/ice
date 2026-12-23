@@ -10,7 +10,6 @@ import org.cdsframework.ice.service.ICEFactTypeFinding;
 import org.cdsframework.ice.service.ICELogicHelper;
 import org.cdsframework.ice.service.Recommendation;
 import org.cdsframework.ice.service.RecommendationStatus;
-import org.cdsframework.ice.service.Schedule;
 import org.cdsframework.ice.service.SeriesRules;
 import org.cdsframework.ice.supportingdatatmp.SupportedFactConcept;
 import org.cdsframework.ice.service.TargetDose;
@@ -18,7 +17,6 @@ import org.cdsframework.ice.service.TargetSeries;
 import org.cdsframework.ice.util.TimePeriod;
 import org.cdsframework.ice.util.TimePeriod.DurationType;
 import org.cdsframework.ice.service.Vaccine;
-import org.cdsframework.ice.supportingdata.BaseDataRecommendationReason;
 
 expander ../../knowledgeCommon/org.cdsframework.ice/org.cdsframework^ICE^1.0.0.dsl;
 
@@ -209,28 +207,8 @@ end
  * If a patient is >=11 years, has _not_ completed the series and has _not_ received a dose of pertussis at >=10 years of age, then
  * the next dose in the series should be Tdap (CVX 115).
  */
-rule "DTP: Recommend earliest/recommmended/latest Tdap (CVX 115) if patient >= 11yrs and has _not_ received a dose of Pertussis >= 10yrs"
-	dialect "mvel"
-	ruleflow-group "RecommendationForecast^customRecommendationRule"
-	activation-group "recommendationAgeCheck"
-	when
-		There is a Series $targetSeries that needs forecasting
-			- the Series belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.DTP"
-			- the Series is not complete
-		The Patient information $oEvaluatedPerson must be known to complete writing this rule
-			- make note of the patient's birthdate as $dtBirthdate
-			- make note of the date as $dtDateAtAge when the patient is "10y" of age
-		There does not exist an IceFact
-			- that has finding SupportedFactConcept._DOSE_OF_PERTUSSIS.conceptCodeValue
-			- there is an associated administered shot in the series $targetSeries as well as IceResult administration date >= $dtDateAtAge
-		Confirm elapsed time between $dtBirthdate and evalTime >= "11y"
-	then
-		Create a Recommendation as $oRecommendation for the Series $targetSeries
-		Set the Recommendation Vaccine for $oRecommendation to "VACCINE_CVX_115"
-		Include the Recommendation $oRecommendation for Consideration in the final forecast of the Series
-		Record that this Series Rule was Processed for the TargetSeries $targetSeries
-		Log that this Series Rule fired for the Series $targetSeries
-end
+// The equivalent vaccine-only rule was consolidated into the Tdap rule above so its forecast dates cannot be lost.
+
 
 /**
  * #1: For patients who completed the primary DTP series (5-dose), if the patient has NOT received a pertussis-containing dose at >=

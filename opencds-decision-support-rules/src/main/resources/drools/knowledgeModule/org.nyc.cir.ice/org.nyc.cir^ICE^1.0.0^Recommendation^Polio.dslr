@@ -68,6 +68,13 @@ rule "Polio: If a patient is >= 18 years old and has completed the series"
             - The series is complete
         The patient information $patientInformation must be known to complete writing this rule
             - Make note of the date as $dateAtAge18y when the patient is "18y" of age
+        There does not exist an administered shot
+            - The shot does not belong to the primary series
+            - The shot belongs to the series $targetSeries
+            - That has already been evaluated and whose shot validity is VALID or ACCEPTED
+            - The administration date of the shot is >= $dateAtAge18y
+            - Make note of all evaluation reasons for this shot as $reasons
+            - The collection $reasons contains "EVALUATION_REASON_CONCEPT.BOOSTER_DOSE"
         Confirm the date evalTime is on the same date or after $dateAtAge18y
     then
         Create a recommendation as $recommendation with status RecommendationStatus.CONDITIONALLY_RECOMMENDED for the series $targetSeries

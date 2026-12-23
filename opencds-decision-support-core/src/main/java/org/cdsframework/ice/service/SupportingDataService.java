@@ -21,6 +21,7 @@ import org.cdsframework.fhir.CodeSystemConcept;
 import org.cdsframework.fhir.CodeSystemConceptProperty;
 import org.cdsframework.fhir.CodeableConcept;
 import org.cdsframework.fhir.Coding;
+import org.cdsframework.fhir.Extension;
 import org.cdsframework.fhir.Identifier;
 import org.cdsframework.fhir.PlanDefinition;
 import org.cdsframework.ice.config.CdsEngineProperties;
@@ -48,6 +49,7 @@ public class SupportingDataService
     private static final String SUPPORTED_SCHEDULE_FLAGS_CODE_SYSTEM_NAME = "SUPPORTED_SCHEDULE_FLAGS";
     private static final String SERIES_OPENCDS_PREFIX = "VACCINE_SERIES_";
     private static final String SERIES_CONCEPT_TYPE_PREFIX = ICEConceptType.SERIES.getIceConceptTypeValue() + ".";
+    private static final String CVX_OID = "2.16.840.1.113883.12.292";
     private static final String OID_URN_PREFIX = "urn:oid:";
     private static final String IDENTIFIER_SYSTEM_URN_RFC_3986 = "urn:ietf:rfc:3986";
     private static final String IDENTIFIER_SYSTEM_KNOWLEDGE_BASES =
@@ -57,6 +59,9 @@ public class SupportingDataService
     private static final String EVALUATION_REASON_CODE_SYSTEM = "2.16.840.1.113883.3.795.12.100.3";
     private static final String DISEASE_IMMUNITY_REASON_CODE_SYSTEM = "2.16.840.1.113883.3.795.12.100.9";
     private static final Pattern OID_PATTERN = Pattern.compile("^\\d+(?:\\.\\d+)+$");
+    private static final String LATEST_KNOWLEDGE_BASE_VERSION = "latest";
+    // Former published version; permanently accepted as an alias of latest for existing clients.
+    private static final String LEGACY_KNOWLEDGE_BASE_VERSION = "1.0.0";
 
     private static String normalizeCodeSystemToOid(final String codeSystem)
     {
@@ -93,22 +98,30 @@ public class SupportingDataService
     }
 
     private final CdsEngineProperties cdsEngineProperties;
+
     private final IceProperties iceProperties;
+
     private final Map<String, String> knowledgeBaseToKmId;
+
+    private final String engineVersion;
+
     private final String baseKnowledgeBaseId;
+
     private final Map<String, CdsEngineProperties.KnowledgeBaseDefinition> supportingKnowledgeBasesByKmId;
-    private final PlanDefinitionSeriesDataConsumer planDefinitionSeriesDataConsumer;
+
     @Getter
     private final Map<String, IceProperties.KnowledgeBaseProperties> knowledgeBasePropertiesByKmId;
+
     private final Map<String, Map<String, String>> outboundCodeSystemMapByKm;
+
     private final Map<String, Map<String, String>> inboundCodeSystemOidMapByKm;
+
     private final Map<String, Map<String, Map<String, String>>> conceptDisplayLookupByKm;
 
     public SupportingDataService(final CdsEngineProperties cdsEngineProperties, final IceProperties iceProperties)
     {
         this.cdsEngineProperties = cdsEngineProperties;
         this.iceProperties = iceProperties;
-        this.planDefinitionSeriesDataConsumer = new PlanDefinitionSeriesDataConsumer();
 
         this.knowledgeBaseToKmId = Optional.ofNullable(cdsEngineProperties)
                 .map(CdsEngineProperties::getKnowledgeBaseDefinitionMap)
@@ -122,6 +135,12 @@ public class SupportingDataService
                 .map(entry -> Map.entry(entry.getKey(), entry.getValue().get()))
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (_, replacement) -> replacement,
                         LinkedHashMap::new));
+
+        this.engineVersion = Optional.ofNullable(iceProperties)
+                .map(IceProperties::getIceVersion)
+                .map(String::trim)
+                .filter(StringUtils::hasText)
+                .orElse(null);
 
         this.baseKnowledgeBaseId = Optional.ofNullable(iceProperties)
                 .map(IceProperties::getIceBaseKnowledgeBase)
@@ -252,9 +271,49 @@ public class SupportingDataService
     {
         return Optional.ofNullable(knowledgeBaseUrl)
                 .map(String::trim)
+                .map(this::resolveKnowledgeBaseVersion)
                 .map(knowledgeBaseToKmId::get)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Knowledge base mapping not found for: %s".formatted(knowledgeBaseUrl)));
+    }
+
+    /**
+     * Returns the knowledge base canonical reported in responses, such as {@code GuidanceResponse.moduleCanonical}. Every response
+     * reports this engine's ICE version, whether the request used {@code latest}, the former {@code 1.0.0}, this version or no
+     * version.
+     */
+    public String getReportedKnowledgeBaseCanonical(final String knowledgeBaseUrl)
+    {
+        final String canonical = knowledgeBaseUrl.trim();
+        final int separator = canonical.lastIndexOf('|');
+        final String url = separator < 0 ? canonical : canonical.substring(0, separator);
+        return engineVersion == null ? url : "%s|%s".formatted(url, engineVersion);
+    }
+
+    /**
+     * Knowledge bases are configured without a version because each engine serves one version. Clients address one as
+     * {@code latest} or by this engine's ICE version, so a routing service can send each request to the matching engine; both
+     * resolve to the configured knowledge base, as do a versionless canonical and the former {@code 1.0.0}. Any other version of
+     * a configured knowledge base is rejected.
+     */
+    private String resolveKnowledgeBaseVersion(final String canonical)
+    {
+        final int separator = canonical.lastIndexOf('|');
+        if (separator < 0 || knowledgeBaseToKmId.containsKey(canonical))
+            return canonical;
+
+        final String url = canonical.substring(0, separator);
+        final String version = canonical.substring(separator + 1);
+        if (LATEST_KNOWLEDGE_BASE_VERSION.equals(version) || LEGACY_KNOWLEDGE_BASE_VERSION.equals(version) || version.equals(
+                engineVersion))
+            return url;
+
+        if (knowledgeBaseToKmId.containsKey(url))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "Unsupported version '%s' for knowledge base %s; this ICE engine supports '%s'%s".formatted(version, url,
+                            LATEST_KNOWLEDGE_BASE_VERSION, engineVersion == null ? "" : " and '%s'".formatted(engineVersion)));
+
+        return canonical;
     }
 
     private Optional<String> extractKnowledgeBaseIdentifier(final PlanDefinition planDefinition)
@@ -280,6 +339,20 @@ public class SupportingDataService
     public CdsEngineProperties.KnowledgeBaseDefinition getKnowledgeBaseFromCanonicalUrl(final String knowledgeBaseUrl)
     {
         return getSupportingKnowledgeBaseByCanonical(knowledgeBaseUrl);
+    }
+
+    /**
+     * Returns PlanDefinitions with missing CVX displays resolved from the vaccine code system. If a CVX concept has no text,
+     * its first available CVX display supplies it.
+     */
+    public List<PlanDefinition> getPlanDefinitionsFromCanonicalUrlVersion(final String knowledgeBaseUrl, final String version)
+    {
+        final String kmId = getKmIdFromKnowledgeBaseUrl("%s|%s".formatted(knowledgeBaseUrl, version));
+        return getSupportingKnowledgeBaseByKmId(kmId).planDefinitions()
+                .values()
+                .stream()
+                .map(planDefinition -> withResolvedDisplays(kmId, planDefinition))
+                .toList();
     }
 
     public CodeSystem lookupCodeSystemFromCanonicalUrlVersion(final String knowledgeBaseUrl, final String version,
@@ -438,7 +511,7 @@ public class SupportingDataService
 
         return new CdsEngineProperties.KnowledgeBaseDefinition(definition.knowledgeBasePlanDefinition(),
                 Map.copyOf(planDefinitions),
-                new LinkedHashMap<>(planDefinitionSeriesDataConsumer.toSeriesDataMap(filterSeriesPlanDefinitions(planDefinitions))),
+                new LinkedHashMap<>(PlanDefinitionSeriesDataConsumer.toSeriesDataMap(filterSeriesPlanDefinitions(planDefinitions))),
                 Map.copyOf(Optional.ofNullable(definition.codeSystems()).orElse(Map.of())),
                 Map.copyOf(Optional.ofNullable(definition.outboundCodeSystemMap()).orElse(Map.of())));
     }
@@ -453,7 +526,7 @@ public class SupportingDataService
         {
             if (!StringUtils.hasText(planDefinitionId) || planDefinition == null)
                 return;
-            if (!planDefinitionSeriesDataConsumer.isSeriesPlanDefinition(planDefinition))
+            if (!PlanDefinitionSeriesDataConsumer.isSeriesPlanDefinition(planDefinition))
                 return;
             seriesPlanDefinitions.put(planDefinitionId, planDefinition);
         });
@@ -716,7 +789,7 @@ public class SupportingDataService
                 .orElse(Map.of())
                 .entrySet()
                 .stream()
-                .filter(entry -> planDefinitionSeriesDataConsumer.isSeriesPlanDefinition(entry.getValue()))
+                .filter(entry -> PlanDefinitionSeriesDataConsumer.isSeriesPlanDefinition(entry.getValue()))
                 .filter(entry -> normalizedSeriesCode.equals(normalizeSeriesCodeForLookup(entry.getKey()))
                         || normalizedSeriesCode.equals(Optional.ofNullable(entry.getValue())
                         .map(PlanDefinition::name)
@@ -744,7 +817,9 @@ public class SupportingDataService
                 .orElse(null);
     }
 
-    /** The number of doses in the series, after any configured series override, or null for an unknown series. */
+    /**
+     * The number of doses in the series, after any configured series override, or null for an unknown series.
+     */
     public Integer getNumberOfDosesInSeries(final String kmId, final String seriesCode)
     {
         final String normalizedSeriesCode = normalizeSeriesCodeForLookup(seriesCode);
@@ -831,12 +906,11 @@ public class SupportingDataService
                 .orElse(false);
     }
 
-    public Optional<Coding> getConceptPropertyCoding(final String kmId, final String codeSystemName, final String sourceCodeSystem,
-            final String code, final String propertyCode)
+    public boolean isCodeSupportedInCodeSystem(final String kmId, final String codeSystemName, final String sourceCodeSystem,
+            final String code)
     {
-        if (!StringUtils.hasText(kmId) || !StringUtils.hasText(codeSystemName) || !StringUtils.hasText(sourceCodeSystem)
-                || !StringUtils.hasText(code) || !StringUtils.hasText(propertyCode))
-            return Optional.empty();
+        if (!StringUtils.hasText(codeSystemName) || !StringUtils.hasText(sourceCodeSystem) || !StringUtils.hasText(code))
+            return false;
 
         final String normalizedSourceCodeSystem = sourceCodeSystem.trim();
         return streamCandidateKnowledgeBases(kmId).map(CdsEngineProperties.KnowledgeBaseDefinition::codeSystems)
@@ -849,14 +923,9 @@ public class SupportingDataService
                 .flatMap(Collection::stream)
                 .filter(Objects::nonNull)
                 .filter(concept -> code.equals(concept.code()))
-                .map(CodeSystemConcept::property)
-                .filter(Objects::nonNull)
-                .flatMap(Collection::stream)
-                .filter(Objects::nonNull)
-                .filter(property -> propertyCode.equals(property.code()))
-                .map(CodeSystemConceptProperty::valueCoding)
-                .filter(Objects::nonNull)
-                .findFirst();
+                .findFirst()
+                .map(this::isConceptSupported)
+                .orElse(false);
     }
 
     private boolean isConceptSupported(final CodeSystemConcept concept)
@@ -981,6 +1050,64 @@ public class SupportingDataService
                     "Base knowledge base ID is not available; verify ice-base-knowledge-base and plan-definition mappings");
 
         return baseKnowledgeBaseId;
+    }
+
+    private PlanDefinition withResolvedDisplays(final String kmId, final PlanDefinition planDefinition)
+    {
+        return planDefinition.toBuilder()
+                .clearExtension()
+                .extension(withResolvedDisplays(kmId, planDefinition.extension()))
+                .clearAction()
+                .action(Optional.ofNullable(planDefinition.action())
+                        .orElse(List.of())
+                        .stream()
+                        .map(action -> action.toBuilder()
+                                .clearExtension()
+                                .extension(withResolvedDisplays(kmId, action.extension()))
+                                .build())
+                        .toList())
+                .build();
+    }
+
+    private List<Extension> withResolvedDisplays(final String kmId, final List<Extension> extensions)
+    {
+        return Optional.ofNullable(extensions)
+                .orElse(List.of())
+                .stream()
+                .map(extension -> extension.toBuilder()
+                        .clearExtension()
+                        .extension(withResolvedDisplays(kmId, extension.extension()))
+                        .valueCodeableConcept(withResolvedDisplays(kmId, extension.valueCodeableConcept()))
+                        .build())
+                .toList();
+    }
+
+    private CodeableConcept withResolvedDisplays(final String kmId, final CodeableConcept concept)
+    {
+        if (concept == null || concept.coding() == null || concept.coding().stream().noneMatch(coding -> isCvxCoding(kmId, coding)))
+            return concept;
+
+        final List<Coding> codings = concept.coding()
+                .stream()
+                .map(coding -> isCvxCoding(kmId, coding) && !StringUtils.hasText(coding.display()) ? new Coding(coding.system(),
+                        coding.version(), coding.code(),
+                        resolveConceptDisplayName(kmId, coding.system(), coding.code()).orElse(null)) : coding)
+                .toList();
+        final String text = Optional.ofNullable(concept.text())
+                .filter(StringUtils::hasText)
+                .or(() -> codings.stream()
+                        .filter(coding -> isCvxCoding(kmId, coding))
+                        .map(Coding::display)
+                        .filter(StringUtils::hasText)
+                        .findFirst())
+                .orElse(null);
+
+        return new CodeableConcept(codings, text);
+    }
+
+    private boolean isCvxCoding(final String kmId, final Coding coding)
+    {
+        return CVX_OID.equals(toInternalCodeSystemOid(kmId, coding.system()));
     }
 
     private Optional<String> resolveConceptDisplayName(final String kmId, final String codeSystem, final String code)

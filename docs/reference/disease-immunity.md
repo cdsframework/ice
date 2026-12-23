@@ -3,11 +3,11 @@
 **Applicability:** ICE SOAP/vMR API disease-immunity inputs, including disease codes, value codes, and reason codes.
 
 The disease-immunity value and reason codes below are used together. The disease codes identify the disease reported as disease
-immunity in vMR. ICE FHIR API (FHIR R6) clients send a supported IVCI contextual condition instead;
-see [Contextual Conditions](contextual-conditions.md). For SNOMED CT disease codes used in FHIR `targetDisease` response elements,
-see [FHIR Target Diseases](target-diseases.md). The FHIR disease-immunity source and reason CodeSystems are maintained in [
-`disease-immunity-source.json`](../../fhir/ice/disease-immunity-source.json) and [
-`disease-immunity-reason.json`](../../fhir/ice/disease-immunity-reason.json).
+immunity in the legacy vMR form. SOAP/vMR and ICE FHIR API (FHIR R6) clients may also send a single supported IVCI contextual
+condition; see [Contextual Conditions](contextual-conditions.md). For SNOMED CT disease codes used in FHIR `targetDisease` response
+elements, see [FHIR Target Diseases](target-diseases.md). The FHIR disease-immunity source and reason CodeSystems are maintained
+in [`disease-immunity-source.json`](../../fhir/ice/disease-immunity-source.json) and
+[`disease-immunity-reason.json`](../../fhir/ice/disease-immunity-reason.json).
 
 ## Disease Codes
 

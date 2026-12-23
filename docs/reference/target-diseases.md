@@ -13,9 +13,8 @@ key and the SNOMED CT code and display used for FHIR target-disease coding.
 represents one disease; any additional codings within that concept represent the
 same disease. Evaluation diseases come from the evaluated component's CVX
 `diseaseImmunity` assignments in `supportedVaccines.yml`, resolved through the
-supported disease CodeSystem to SNOMED CT. They do not come from the broader
-vaccine group. Recommendation diseases continue to come from vaccine-group
-assignments.
+supported disease CodeSystem to SNOMED CT. Recommendation diseases come from
+vaccine-group assignments.
 
 | Evaluated component | CVX  | Target diseases                | Concepts |
 |---------------------|------|--------------------------------|----------|
@@ -25,9 +24,10 @@ assignments.
 | DT                  | `28` | Diphtheria, tetanus            | 2        |
 | IPV                 | `10` | Polio                          | 1        |
 
-Single-disease evaluations still return an array with one entry. Missing CVX
-or disease mappings cause conversion to fail; evaluations do not substitute
-vaccine-group diseases.
+Single-disease evaluations still return an array with one entry. If the component
+has no mapped diseases, ICE logs a warning and uses the vaccine group's
+diseases for that evaluation. Conversion fails if neither source provides
+a target disease.
 
 This follows the multi-disease proposal in [FHIR-58952](https://jira.hl7.org/browse/FHIR-58952)
 and the Immunization Focus Group discussion dated October 1, 2026. The supplied

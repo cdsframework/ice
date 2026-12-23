@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import org.cdsframework.fhir.Parameters;
 import org.cdsframework.ice.service.conversion.VmrConversionComponent;
 import org.omg.dss.EvaluateAtSpecifiedTime;
+import org.opencds.common.structures.RequestProtocol;
 import org.opencds.dss.evaluate.Evaluation;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
@@ -96,8 +97,8 @@ public class ImmDsForecastController
                     vmrConversionComponent.convertImmDsToEvaluateAtSpecifiedTime(parameters);
             return vmrConversionComponent.convertImmDsToParametersResponse(
                     evaluationService.evaluateAtSpecifiedTime(evaluateAtSpecifiedTime.getInteractionId(),
-                            evaluateAtSpecifiedTime.getSpecifiedTime(), evaluateAtSpecifiedTime.getEvaluationRequest()), parameters,
-                    requestDateTime);
+                            evaluateAtSpecifiedTime.getSpecifiedTime(), evaluateAtSpecifiedTime.getEvaluationRequest(),
+                            RequestProtocol.FHIR), parameters, requestDateTime);
         }
         catch (final Exception e)
         {

@@ -51,7 +51,6 @@ rule "Evaluate Hib Shot As Accepted If Patient >=5 Yrs and Series Not Complete b
 		There is an Administered Shot $currentDose that needs to be Evaluated
 			- the shot belongs to the vaccine group "VACCINE_GROUP_CONCEPT.HIB"
 			- make note of the Date this Shot was Administered as $assign_dtAdministrationDate
-			- make note of the target dose number for this shot as $assign_nDoseNumber
 			- make note of the Associated Series as $associatedTargetSeries
 		The patient information $oEvaluatedPerson must be known to complete writing this rule
 			- make note of the patient's birthdate as $dtBirthDate
@@ -77,7 +76,6 @@ rule "Hib: Cancel Extra Dose Rule for Shot if Patient >=5 Yrs and Series Not Com
 		There is an Administered Shot $currentDose that needs to be Evaluated
 			- the shot belongs to the vaccine group "VACCINE_GROUP_CONCEPT.HIB"
 			- make note of the Date this Shot was Administered as $assign_dtAdministrationDate
-			- make note of the target dose number for this shot as $assign_nDoseNumber
 			- make note of the Associated Series as $associatedTargetSeries
 		The patient information $oEvaluatedPerson must be known to complete writing this rule
 			- make note of the patient's birthdate as $dtBirthDate

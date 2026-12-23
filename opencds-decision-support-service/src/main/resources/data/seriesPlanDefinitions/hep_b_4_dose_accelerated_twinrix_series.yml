@@ -1,6 +1,6 @@
 cds-engine:
   knowledge-base-definition-map:
-    '[https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0]':
+    '[https://terminology.cdsframework.org/PlanDefinition/ice-forecast]':
       plan-definitions:
         HEP_B_4_DOSE_ACCELERATED_TWINRIX_SERIES:
           resource-type: PlanDefinition
@@ -60,8 +60,6 @@ cds-engine:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '104'
                             version: CVX
-                            display: Hep A-Hep B
-                        text: Hep A-Hep B
                     - url: preferred
                       value-boolean: true
             - id: dose-2
@@ -77,8 +75,6 @@ cds-engine:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '104'
                             version: CVX
-                            display: Hep A-Hep B
-                        text: Hep A-Hep B
                     - url: preferred
                       value-boolean: true
               related-action:
@@ -106,8 +102,6 @@ cds-engine:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '104'
                             version: CVX
-                            display: Hep A-Hep B
-                        text: Hep A-Hep B
                     - url: preferred
                       value-boolean: true
               related-action:
@@ -137,8 +131,6 @@ cds-engine:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '43'
                             version: CVX
-                            display: Hep B, adult
-                        text: Hep B, adult
                     - url: preferred
                       value-boolean: true
                 - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-vaccine
@@ -149,8 +141,6 @@ cds-engine:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '104'
                             version: CVX
-                            display: Hep A-Hep B
-                        text: Hep A-Hep B
                     - url: preferred
                       value-boolean: true
                 - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-vaccine
@@ -161,7 +151,17 @@ cds-engine:
                           - system: urn:oid:2.16.840.1.113883.12.292
                             code: '220'
                             version: CVX
-                            display: HepB recombinant, 3-antigen, Al(OH)3
-                        text: HepB recombinant, 3-antigen, Al(OH)3
                     - url: preferred
                       value-boolean: true
+              related-action:
+                - action-id: dose-1
+                  relationship: after-end
+                  extension:
+                    - url: https://terminology.cdsframework.org/ice/StructureDefinition/ice-dose-interval-constraint
+                      extension:
+                        - url: absoluteMinimumInterval
+                          value-string: 12m-4d
+                        - url: minimumInterval
+                          value-string: 12m
+                        - url: earliestRecommendedInterval
+                          value-string: 12m

@@ -4,24 +4,30 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 import org.cdsframework.ice.config.IceProperties;
 import org.cdsframework.ice.service.Schedule;
 import org.cdsframework.ice.service.SupportingDataService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Answers;
+import org.mockito.MockedStatic;
+import org.opencds.common.structures.RequestProtocol;
 import org.opencds.plugin.api.PluginDataCache;
 import org.opencds.plugin.api.PreProcessPluginContext;
 import org.opencds.plugin.api.SupportingData;
@@ -35,6 +41,7 @@ public class ICESupportingDataLoaderPluginTest
     private SupportingData supportingData;
     private SupportingDataService supportingDataService;
     private Map<String, Object> globals;
+    private IceProperties iceProperties;
 
     @BeforeEach
     public void setUp()
@@ -52,7 +59,7 @@ public class ICESupportingDataLoaderPluginTest
         when(supportingData.kmId()).thenReturn("testKmId");
         when(supportingDataService.getKnowledgeBasePropertiesByKmId()).thenReturn(Collections.emptyMap());
 
-        final IceProperties iceProperties = new IceProperties();
+        iceProperties = new IceProperties();
 
         ICESupportingDataLoaderPlugin.setIceProperties(iceProperties);
         ICESupportingDataLoaderPlugin.setSupportingDataService(supportingDataService);
@@ -90,7 +97,7 @@ public class ICESupportingDataLoaderPluginTest
         when(cache.get(supportingData)).thenReturn(null);
 
         // Mock private method loadImmunizationSchedule using spy
-        doReturn(schedule).when(plugin).loadImmunizationSchedule(eq("testKmId"), any());
+        doReturn(schedule).when(plugin).loadImmunizationSchedule("testKmId");
 
         plugin.execute(context);
 
@@ -104,6 +111,49 @@ public class ICESupportingDataLoaderPluginTest
         assertEquals(true, globals.get("outputSupplementalText"));
         assertEquals(false, globals.get("outputVaccineGroupRulesArtifact"));
         assertNotNull(globals.get("vaccineGroupExclusions"));
+        assertEquals(IceProperties.SupplementalTextMode.LEGACY, globals.get("supplementalTextMode"));
+    }
+
+    @Test
+    public void testExecuteFhirRequestAlwaysUsesCodedSupplementalText()
+    {
+        iceProperties.setSupplementalTextMode(Optional.of(IceProperties.SupplementalTextMode.BOTH));
+
+        executeWithCachedSchedule(RequestProtocol.VMR);
+        assertEquals(IceProperties.SupplementalTextMode.BOTH, globals.get("supplementalTextMode"));
+
+        executeWithCachedSchedule(RequestProtocol.FHIR);
+        assertEquals(IceProperties.SupplementalTextMode.CODED, globals.get("supplementalTextMode"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "true, 2026-12-08, true", "true, 2026-12-07, false", "true, 2026-12-09, false", "false, 2026-12-08, false" })
+    public void testExecuteOutputsScheduleAuthoritiesOnlyWhenEnabledAndAssessmentDateIsToday(final boolean enabled,
+            final LocalDate evalTime, final boolean expected)
+    {
+        final LocalDate today = LocalDate.of(2026, 12, 8);
+        iceProperties.setOutputScheduleAuthorities(Optional.of(enabled));
+        when(context.evalTime()).thenReturn(evalTime);
+
+        try (final MockedStatic<LocalDate> localDate = mockStatic(LocalDate.class, Answers.CALLS_REAL_METHODS))
+        {
+            localDate.when(LocalDate::now).thenReturn(today);
+            executeWithCachedSchedule(RequestProtocol.VMR);
+        }
+
+        assertEquals(expected, globals.get("outputScheduleAuthorities"));
+    }
+
+    private void executeWithCachedSchedule(final RequestProtocol requestProtocol)
+    {
+        final IceProperties.KnowledgeBaseProperties kmProps = createMockKmProps();
+        when(supportingDataService.getKnowledgeBasePropertiesForKmId("testKmId")).thenReturn(kmProps);
+        final Schedule schedule = mock(Schedule.class);
+        when(schedule.isScheduleInitialized()).thenReturn(true);
+        when(cache.get(supportingData)).thenReturn(schedule);
+        when(context.requestProtocol()).thenReturn(requestProtocol);
+
+        plugin.execute(context);
     }
 
     @Test

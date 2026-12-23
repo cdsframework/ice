@@ -1,10 +1,5 @@
 package org.cdsframework.ice.service.conversion;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -67,16 +62,6 @@ public class OpenCdsResponseAdapter
 
     private static CDSOutput parseCdsOutputPayload(final byte[] payload)
     {
-        try (final InputStream bIn = new ByteArrayInputStream(payload))
-        {
-            try (final Reader reader = new InputStreamReader(bIn))
-            {
-                return xmlMapper.readValue(reader, CDSOutput.class);
-            }
-        }
-        catch (final IOException e)
-        {
-            throw new RuntimeException(e);
-        }
+        return xmlMapper.readValue(payload, CDSOutput.class);
     }
 }

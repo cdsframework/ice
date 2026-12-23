@@ -1,13 +1,11 @@
 package org.opencds.config.api.service;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 
 import org.opencds.config.api.dao.FileDao;
 import org.opencds.config.api.dao.file.CacheElement;
@@ -35,11 +33,11 @@ public class SupportingDataPackageService
 
     public byte[] getPackageBytes(final SupportingData supportingData)
     {
-        return sdPackageBytesMap.computeIfAbsent(fileDao.find(packageIdOrSDId(supportingData)), k ->
+        final byte[] bytes = sdPackageBytesMap.computeIfAbsent(fileDao.find(packageIdOrSDId(supportingData)), k ->
         {
-            try (final BufferedReader is = new BufferedReader(new InputStreamReader(k.inputStream())))
+            try (final InputStream is = k.inputStream())
             {
-                return is.lines().collect(Collectors.joining()).getBytes();
+                return is.readAllBytes();
             }
             catch (final IOException e)
             {
@@ -48,6 +46,9 @@ public class SupportingDataPackageService
 
             return null;
         });
+
+        // Copy so a caller that changes its array cannot alter the cached package for later callers.
+        return bytes == null ? null : bytes.clone();
     }
 
     public File getFile(final SupportingData supportingData)

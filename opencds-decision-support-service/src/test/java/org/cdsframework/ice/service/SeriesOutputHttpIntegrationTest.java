@@ -38,7 +38,7 @@ class SeriesOutputHttpIntegrationTest
     {
     }
 
-    private static final String KNOWLEDGE_BASE = "https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0";
+    private static final String KNOWLEDGE_BASE = "https://terminology.cdsframework.org/PlanDefinition/ice-forecast";
     private static final String SELECTION_CONTEXT_URL =
             "https://terminology.cdsframework.org/ice/StructureDefinition/immunization-selection-context";
 
@@ -157,8 +157,8 @@ class SeriesOutputHttpIntegrationTest
         final String localSetting = "--ice.knowledge-bases.[%s].output-earliest-and-overdue-dates=".formatted(KNOWLEDGE_BASE);
         try (final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build())
         {
-            try (final ServletWebServerApplicationContext context = startApplication(fixture, scenario,
-                    localSetting + !enabled, "--ice.output-earliest-and-overdue-dates=" + enabled))
+            try (final ServletWebServerApplicationContext context = startApplication(fixture, scenario, localSetting + !enabled,
+                    "--ice.output-earliest-and-overdue-dates=" + enabled))
             {
                 final URI endpoint = URI.create(
                         "http://127.0.0.1:%d/opencds-decision-support-service/cds/$immds-forecast".formatted(

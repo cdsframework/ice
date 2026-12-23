@@ -1,6 +1,5 @@
 package knowledgeModule.org.nyc.cir.ice;
 
-import org.opencds.vmr.v1_0.internal.datatypes.CD;
 import org.opencds.vmr.v1_0.internal.EvalTime;
 import org.cdsframework.ice.service.DiseaseImmunity;
 import org.opencds.vmr.v1_0.internal.EvaluatedPerson;
@@ -44,7 +43,7 @@ end
  * not recommended, and the reason is Too_Old
  * (display text: "Not recommended at this age").
  */
-rule "Rotavirus: Series is Complete if Over 8 Years of Age or Will Be as of the Routine Recommendation Date"
+rule "Rotavirus: Series is Complete if Over 8 Months of Age or Will Be as of the Routine Recommendation Date"
 	ruleflow-group "RecommendationForecast^postCustomRecommendationCheck"
 	when
 		There is a Series $targetSeries

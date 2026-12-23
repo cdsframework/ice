@@ -3,6 +3,18 @@
 ICE provides the proposed ImmDS forecast operation through the ICE FHIR API (FHIR R6). The operation is experimental and is
 available only when `cds-engine.experimental-features.enable-fhir-r6=true` is enabled.
 
+## Upgrading to ICE 2.62.1
+
+- Use `|latest` to request the running engine or specify its exact version to route requests. Check
+  [Knowledge base version](#knowledge-base-version) before changing clients that use `|1.0.0`.
+- Read `engineVersion` without assuming an `ICE_` prefix. On success, `GuidanceResponse.moduleCanonical` reports the
+  engine version even when the request used an alias.
+- When supplemental text is enabled, read the specific
+  [supplemental reason codes](../reference/evaluation-and-recommendation-supplemental-text.md).
+  FHIR uses coded output regardless of the SOAP/vMR mode.
+- Allow a series without a [season](../reference/season.md#season-output-dates). Schedule authorities are available only
+  when enabled and the assessment date is the ICE server's current date.
+
 ## Upgrading to ICE 2.61.1
 
 FHIR clients upgrading from 2.60.1 should review their response parsing and output configuration:
@@ -17,7 +29,8 @@ FHIR clients upgrading from 2.60.1 should review their response parsing and outp
   combination vaccines.
 - **Output configuration:** Replace the removed `output-series-information` setting with
   `output-series-information-for-evaluations` and `output-series-information-for-recommendations`. Doses-remaining output
-  requires recommendation series information. See [Output Configuration](../configuration/output-configuration.md#series-information-and-doses-remaining).
+  requires recommendation series information.
+  See [Output Configuration](../configuration/output-configuration.md#series-information-and-doses-remaining).
 - **Warnings:** `OperationOutcome` issue classification and warning detection have changed. Test clients that inspect issue
   codes or severity.
 
@@ -27,12 +40,12 @@ Review the [release changelog](../release-changelog.md) and test representative 
 
 ICE 2.58.1 introduced the proposed ImmDS forecast operation and changed the earlier experimental FHIR forecast contract:
 
-| Previous contract                                            | ICE 2.58.1 contract                                                       |
-|--------------------------------------------------------------|---------------------------------------------------------------------------|
-| `POST /cds/$immunization-forecast`                           | `POST /cds/$immds-forecast`                                               |
-| Required `module` parameter                                  | Required `knowledgeBase` parameter                                        |
+| Previous contract                                            | ICE 2.58.1 contract                                                        |
+|--------------------------------------------------------------|----------------------------------------------------------------------------|
+| `POST /cds/$immunization-forecast`                           | `POST /cds/$immds-forecast`                                                |
+| Required `module` parameter                                  | Required `knowledgeBase` parameter                                         |
 | `http://cdsframework.org/PlanDefinition/ice-forecast\|1.0.0` | `https://terminology.cdsframework.org/PlanDefinition/ice-forecast\|1.0.0` |
-| Response values nested in `output.part[]`                    | Response values are top-level `Parameters.parameter` entries              |
+| Response values nested in `output.part[]`                    | Response values are top-level `Parameters.parameter` entries               |
 
 Partners should update clients to use the new endpoint, parameter name, HTTPS canonical URLs, and top-level response parameters. The
 service publishes its FHIR capability statement at `GET /cds/metadata`.
@@ -43,7 +56,8 @@ service publishes its FHIR capability statement at `GET /cds/metadata`.
   `immunization`, contextual-condition `observation`, and `scheduleFlag` inputs are supported.
 - The operation accepts `application/fhir+json` and `application/json`.
 - `Immunization.isSubpotent = true` maps to vMR `isValid=false`. When the dose override feature is enabled, ICE uses that input
-  to treat the administration as invalid. See [Dose override feature](../configuration/runtime-configuration.md#dose-override-feature).
+  to treat the administration as invalid.
+  See [Dose override feature](../configuration/runtime-configuration.md#dose-override-feature).
 - Contextual-condition observations use `Observation.code` and `valueDateTime`. Unsupported codes are omitted from the forecast
   input and returned as an `OperationOutcome` warning rather than rejecting the request.
 - Optional extensions can provide series-selection context and vaccine-group rule artifacts. Schedule authorities use the native
@@ -67,9 +81,10 @@ Each contextual-condition `Observation` SHALL include:
 - `code.coding` containing one supported code from `https://ivci.org/contextual-conditions/usa/cdc-cdsi`
 - `valueDateTime`, the date on which the condition was documented, verified, or established
 
-ICE translates a supported IVCI code to the disease and disease-immunity-source concepts shown below. Clients do not provide the
-translated disease code or `DISEASE_DOCUMENTED`/`PROOF_OF_IMMUNITY` source in `Observation.valueCodeableConcept`; the configured
-contextual-condition mapping supplies those values.
+ICE carries the supported IVCI code directly into the vMR observation focus. Concept determination maps it to a combined
+disease-and-source concept with the meaning shown below. Legacy vMR disease/source pairs normalize to the same concept for
+immunity processing. Clients do not provide a disease code or `DISEASE_DOCUMENTED`/`PROOF_OF_IMMUNITY` source in
+`Observation.valueCodeableConcept`.
 
 | IVCI code | Contextual condition                                                   | ICE disease mapping                            | ICE immunity source                       |
 |-----------|------------------------------------------------------------------------|------------------------------------------------|-------------------------------------------|
@@ -86,8 +101,8 @@ The disease codes use `http://snomed.info/sct`. The source codes use
 
 ### Request example
 
-The following `observation` parameter records provider-verified varicella history. ICE translates contextual-condition code
-`024` to Varicella with the `DISEASE_DOCUMENTED` source before evaluating the forecast.
+The following `observation` parameter records provider-verified varicella history. Contextual-condition code `024` has
+the same meaning as Varicella with the `DISEASE_DOCUMENTED` source.
 
 ```json
 {
@@ -152,12 +167,26 @@ This guide reflects the current implementation and JSON artifacts in the `../../
 
 - `patient` (required, `Patient`, max 1)
 - `assessmentDate` (required, `date`, max 1)
-- `knowledgeBase` (required, `canonical`, max 1)
+- `knowledgeBase` (required, `canonical`, max 1); see [Knowledge base version](#knowledge-base-version)
 - `immunization` (optional, `Immunization`, repeating)
 - `observation` (optional, `Observation`, repeating)
 - `scheduleFlag` (optional, `code`, repeating)
 - `data` (optional, `Bundle`, max 1; may contain `Patient`, `Immunization`, and `Observation` resources)
 - `parameters` (optional, nested `Parameters`, max 1)
+
+### Knowledge base version
+
+Starting with ICE 2.62.1, send `https://terminology.cdsframework.org/PlanDefinition/ice-forecast|latest` or omit the
+version suffix to use the running engine. To select a specific version, send its exact value, such as `|2.62.1` for
+ICE 2.62.1. The former `|1.0.0` suffix remains an alias for `|latest`.
+
+For any other version of a configured knowledge base, the forecast operation returns an `Unsupported version` error
+in `operationOutcome`. Check issue severity even when the HTTP status is 200.
+
+On ICE 2.62.1, a successful forecast reports the following `GuidanceResponse.moduleCanonical` value even if the
+request omitted the version or used an alias.
+
+`https://terminology.cdsframework.org/PlanDefinition/ice-forecast|2.62.1`
 
 ### Response Parameters (out)
 
@@ -168,12 +197,15 @@ Response is a `Parameters` resource whose forecast results are returned as top-l
 - `guidanceResponse` (`GuidanceResponse`, 0..1)
 - `evaluation` (`ImmunizationEvaluation`, 0..*)
 - `recommendation` (`ImmunizationRecommendation`, 0..*)
-- `operationOutcome` (`OperationOutcome`, 0..1)
+- `operationOutcome` (`OperationOutcome`, 0..1 in the contract, included in both success and handled error responses)
 
 Notes:
 
-- Handled forecast errors return `operationOutcome` and may also include `durationMs` and `engineVersion`; forecast result resources
-  may be omitted.
+- Successful forecasts return `operationOutcome` with an `information` issue followed by any `warning` issues, such as an
+  omitted unsupported contextual condition or a forecast that produced no evaluation or recommendation resources. Warnings do
+  not mean the forecast failed.
+- Handled forecast errors return `operationOutcome` with an `error` issue and may also include `durationMs` and `engineVersion`;
+  forecast result resources may be omitted.
 - `assessmentDate` is not emitted as an output parameter.
 
 ## Timing Semantics

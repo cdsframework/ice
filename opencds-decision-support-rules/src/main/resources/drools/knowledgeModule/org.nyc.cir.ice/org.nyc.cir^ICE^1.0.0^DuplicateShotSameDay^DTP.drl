@@ -93,7 +93,7 @@ rule "Duplicate Shots/Same Day Overview Rule #4-DTP-Pertussis (NOT Both Primary 
 	auto-focus true
 	salience 10
 	when
-		TargetDose(this == $tdother, ((isPrimarySeriesShot() == true || isPrimarySeriesShot() == false) && $td.isPrimarySeriesShot() == false) || (isPrimarySeriesShot() == false && ($td.isPrimarySeriesShot() == true || $td.isPrimarySeriesShot() == false)))
+		TargetDose(this == $tdother, isPrimarySeriesShot() == false || $td.isPrimarySeriesShot() == false)
 	then
 		modify($tdother) {
 			setDuplicateShotSameDayCheckCompleted(true)
@@ -155,7 +155,7 @@ rule "Duplicate Shots/Same Day DTP Rule 5a (_NOT_ BOTH Primary Series Doses): If
 	auto-focus true
 	salience 10
 	when
-		TargetDose(this == $tdother, ((isPrimarySeriesShot() == true || isPrimarySeriesShot() == false) && $td.isPrimarySeriesShot() == false) || (isPrimarySeriesShot() == false && ($td.isPrimarySeriesShot() == true || $td.isPrimarySeriesShot() == false)))
+		TargetDose(this == $tdother, isPrimarySeriesShot() == false || $td.isPrimarySeriesShot() == false)
 		eval($td.getVaccineComponent().getAllDiseasesTargetedForImmunity().contains("SUPPORTED_DISEASE_CONCEPT.PERTUSSIS") && ! $tdother.getVaccineComponent().getAllDiseasesTargetedForImmunity().contains("SUPPORTED_DISEASE_CONCEPT.PERTUSSIS"))
 	then
 		modify($tdother) {
@@ -215,7 +215,7 @@ rule "Duplicate Shot/Same Day DTP Rule 5b (_NOT_ BOTH Primary Series Doses): If 
 	auto-focus true
 	salience 10
 	when
-		TargetDose(this == $tdother, ((isPrimarySeriesShot() == true || isPrimarySeriesShot() == false) && $td.isPrimarySeriesShot() == false) || (isPrimarySeriesShot() == false && ($td.isPrimarySeriesShot() == true || $td.isPrimarySeriesShot() == false)))
+		TargetDose(this == $tdother, isPrimarySeriesShot() == false || $td.isPrimarySeriesShot() == false)
 		eval(($td.getVaccineComponent().getAllDiseasesTargetedForImmunity().contains("SUPPORTED_DISEASE_CONCEPT.PERTUSSIS") &&
 			$tdother.getVaccineComponent().getAllDiseasesTargetedForImmunity().contains("SUPPORTED_DISEASE_CONCEPT.PERTUSSIS")) ||
 			(! $td.getVaccineComponent().getAllDiseasesTargetedForImmunity().contains("SUPPORTED_DISEASE_CONCEPT.PERTUSSIS") &&

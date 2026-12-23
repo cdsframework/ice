@@ -7,9 +7,10 @@ FHIR output uses `ImmunizationRecommendation.recommendation.authority` (`0..*`),
 `Organization`s. Each logical identifier uses system `http://terminology.cdsframework.org/ice/schedule-authority` and the configured
 authority code; its display contains the authority name.
 
-When `output-schedule-authorities` is enabled, the FHIR converter reads authority observations associated with each recommendation
+ICE produces authority observations only when `output-schedule-authorities` is enabled and the assessment date is the ICE
+server's current date. When `output-schedule-authorities` is enabled, the FHIR converter reads authority observations associated with each recommendation
 proposal. Distinct authorities appear together in the `authority` array. A forecast proposal produces one recommendation entry;
-multiple authorities do not duplicate it. Disabled output or absent authority observations leave no authority populated.
+multiple authorities do not duplicate it. Disabled output, an assessment date other than today, or absent authority observations leave no authority populated.
 Single-authority results still use an array.
 
 SOAP/vMR payload construction and authority observations are unchanged.

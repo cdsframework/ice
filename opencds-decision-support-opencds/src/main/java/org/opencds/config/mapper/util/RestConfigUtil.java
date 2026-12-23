@@ -5,9 +5,7 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import javax.xml.parsers.SAXParserFactory;
-import javax.xml.transform.sax.SAXSource;
-
+import org.opencds.common.utilities.HardenedXml;
 import org.opencds.config.api.model.ConceptDeterminationMethod;
 import org.opencds.config.api.model.ExecutionEngine;
 import org.opencds.config.api.model.KnowledgeModule;
@@ -26,7 +24,6 @@ import org.opencds.config.schema.KnowledgeModules;
 import org.opencds.config.schema.PluginPackages;
 import org.opencds.config.schema.SemanticSignifiers;
 import org.opencds.config.schema.SupportingDataList;
-import org.xml.sax.InputSource;
 
 import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBException;
@@ -93,18 +90,11 @@ public class RestConfigUtil
     {
         try
         {
-            final SAXParserFactory spf = SAXParserFactory.newInstance();
-            spf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            spf.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            spf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            spf.setNamespaceAware(true);
-
-            return mapper.apply(
-                    (X) unmarshaller().unmarshal(new SAXSource(spf.newSAXParser().getXMLReader(), new InputSource(is))));
+            return mapper.apply((X) unmarshaller().unmarshal(HardenedXml.source(is)));
         }
         catch (final Exception e)
         {
-            log.warn("Resource is not an expected instance.");
+            log.warn("Resource is not an expected instance.", e);
         }
         finally
         {

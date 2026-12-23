@@ -119,8 +119,6 @@ rule "Zoster: Evaluate shot as Accepted/VACCINE_NOT_PART_OF_THIS_SERIES if admin
             - the collection $invalidEvaluationReasons contains "EVALUATION_REASON_CONCEPT.VACCINE_NOT_ALLOWED_FOR_THIS_DOSE"
 			- the invalid reasons are members of ("EVALUATION_REASON_CONCEPT.VACCINE_NOT_ALLOWED_FOR_THIS_DOSE", "EVALUATION_REASON_CONCEPT.BELOW_MINIMUM_AGE_VACCINE")
 			- make note of the Associated Series as $associatedTargetSeries
-			- make note of the Dose Number as $doseNumber
-			- make note of the administered vaccine as $administeredVaccine
 		There is a Series $targetSeries identified by $associatedTargetSeries
 			- the Series belongs to the Vaccine Group "VACCINE_GROUP_CONCEPT.ZOSTER"
 			- the series is not complete

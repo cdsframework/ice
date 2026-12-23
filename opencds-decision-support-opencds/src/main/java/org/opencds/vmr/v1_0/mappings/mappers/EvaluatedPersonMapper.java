@@ -50,7 +50,7 @@ public class EvaluatedPersonMapper extends EntityBaseMapper
             if (external.getDemographics().getGender() != null)
                 internal.getDemographics().setGender(MappingUtility.cD2CDInternal(external.getDemographics().getGender()));
             else
-                internal.getDemographics().setGender(MappingUtility.OPENCDS_NO_INFORMATION);
+                internal.getDemographics().setGender(MappingUtility.newNoInformation());
             if ((external.getDemographics().getRace() != null) && (!external.getDemographics().getRace().isEmpty()))
             {
                 internal.getDemographics().setRace(new ArrayList<>());

@@ -5,6 +5,11 @@ configuration applies to every forecast handled by the service instance.
 
 ## Configuration mechanisms
 
+Starting with ICE 2.52, `ice.properties` and `opencds.properties` are no longer used. Settings formerly in
+`ice.properties` are configured through Spring Boot, including `application.yml`. The packaged defaults are in
+[application.yml](../../opencds-decision-support-service/src/main/resources/application.yml). Review the settings when upgrading;
+leave unfamiliar settings at their defaults.
+
 ICE properties are bound to the top-level `ice` configuration prefix and are
 defined in `org.cdsframework.ice.config.IceProperties`. They can be supplied
 through any Spring Boot configuration mechanism, including `application.yml`,
@@ -31,6 +36,24 @@ List settings use comma-separated environment-variable values:
 ICE_VACCINEGROUPEXCLUSIONS=ANTHRAX,CHOLERA
 ICE_VACCINEGROUPINCLUSIONS=INFLUENZA,RSV
 ```
+
+## Knowledge-base configuration in ICE 2.62.1
+
+If you override the bundled forecast settings, remove the `|1.0.0` suffix from the canonical key under
+`ice.knowledge-bases` and from `ice.ice-base-knowledge-base`. Keep the brackets around a URL used as a YAML map key.
+For example, to enable evaluation series output for the forecast knowledge base, use the following configuration.
+
+```yaml
+ice:
+  ice-base-knowledge-base: https://terminology.cdsframework.org/ice/PlanDefinition/common-ice-forecast
+  knowledge-bases:
+    '[https://terminology.cdsframework.org/PlanDefinition/ice-forecast]':
+      output-series-information-for-evaluations: true
+```
+
+ICE looks up configuration keys directly. A versioned key with no matching plan definition can prevent startup.
+The [FHIR request aliases](../implementation-guides/ICE-FHIR-R6-Implementation-Guide.md#knowledge-base-version)
+apply to client requests. Leave the SOAP/vMR knowledge module version at `1.0.0`.
 
 ## Service-wide settings
 
@@ -80,7 +103,7 @@ cds-engine:
 | `vaccine-group-exclusions`                      | Listed above | Do not forecast the listed vaccine groups.                                                                                                                                                                                                             |
 | `vaccine-group-inclusions`                      | Empty        | When provided, restrict forecasting to these vaccine groups.                                                                                                                                                                                           |
 | `disable-covid19-sep2023-dose-number-reset`     | `false`      | Disable the September 2023 COVID-19 dose-number reset behavior.                                                                                                                                                                                        |
-| `supplemental-text-mode`                        | `LEGACY`     | Selects `LEGACY`, `CODED`, or `BOTH` supplemental-text output.                                                                                                                                                                                         |
+| `supplemental-text-mode`                        | `LEGACY`     | Selects `LEGACY`, `CODED`, or `BOTH` for SOAP/vMR; FHIR always uses `CODED`.                                                                                                                                                                           |
 | `enable-fhir-r6`                                | `false`      | Enable the experimental FHIR R6 endpoint. This is a startup-only service setting under `cds-engine.experimental-features`, not a forecast request option or an `ice.*` property.                                                                       |
 
 For the ICE settings, the defaults above are supplied by the bundled
@@ -179,11 +202,12 @@ configuration properties and examples.
 
 ICE returns its version with every response. SOAP/vMR evaluations and
 recommendations include `dataSourceType`; the `code` is the ICE version.
-The exact value depends on the ICE release running in the service instance.
+Starting with ICE 2.62.1, the version no longer includes the `ICE_` prefix.
+Read the value from the running service, including any prerelease suffix.
 
 ```xml
 <dataSourceType
-        code="ICE_<release-version>"
+        code="<release-version>"
         codeSystem="2.16.840.1.113883.3.795.5.4.12.1.2"
         codeSystemName="org.cdsframework source"/>
 ```
@@ -194,6 +218,6 @@ FHIR R6 responses return the version as the top-level `engineVersion`
 ```json
 {
   "name": "engineVersion",
-  "valueString": "ICE_<release-version>"
+  "valueString": "<release-version>"
 }
 ```

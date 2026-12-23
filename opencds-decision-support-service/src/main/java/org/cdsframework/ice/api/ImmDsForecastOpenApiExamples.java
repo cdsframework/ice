@@ -26,7 +26,7 @@ public final class ImmDsForecastOpenApiExamples
                                                         },
                                                         {
                                                           "name": "knowledgeBase",
-                                                          "valueCanonical": "https://terminology.cdsframework.org/PlanDefinition/ice-forecast|1.0.0"
+                                                          "valueCanonical": "https://terminology.cdsframework.org/PlanDefinition/ice-forecast|latest"
                                                         },
                                                         {
                                                           "name": "immunization",
@@ -86,7 +86,7 @@ public final class ImmDsForecastOpenApiExamples
                                                       },
                                                       {
                                                         "name": "engineVersion",
-                                                        "valueString": "ICE_2.55.1"
+                                                        "valueString": "2.55.1"
                                                       },
                                                       {
                                                         "name": "guidanceResponse",
@@ -146,7 +146,7 @@ public final class ImmDsForecastOpenApiExamples
                                                     },
                                                     {
                                                       "name": "engineVersion",
-                                                      "valueString": "ICE_2.55.1"
+                                                      "valueString": "2.55.1"
                                                     },
                                                     {
                                                       "name": "operationOutcome",

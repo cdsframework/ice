@@ -68,12 +68,10 @@ public abstract class AbstractVaccine
         this.liveVirusVaccine = pAbstractVaccine.isLiveVirusVaccine();
         this.selectAdjuvantProduct = pAbstractVaccine.isSelectAdjuvantProduct();
         this.unspecifiedFormulation = pAbstractVaccine.isUnspecifiedFormulation();
-        this.validMinimumAgeOfUse = TimePeriod.constructDeepCopyOfTimePeriodObject(pAbstractVaccine.getValidMinimumAgeForUse());
-        this.validMaximumAgeOfUse = TimePeriod.constructDeepCopyOfTimePeriodObject(pAbstractVaccine.getValidMaximumAgeForUse());
-        this.recommendedForUseMinimumAge =
-                TimePeriod.constructDeepCopyOfTimePeriodObject(pAbstractVaccine.getRecommendedMinimumAgeForUse());
-        this.recommendedForUseMaximumAge =
-                TimePeriod.constructDeepCopyOfTimePeriodObject(pAbstractVaccine.getRecommendedMaximumAgeForUse());
+        this.validMinimumAgeOfUse = pAbstractVaccine.getValidMinimumAgeForUse();
+        this.validMaximumAgeOfUse = pAbstractVaccine.getValidMaximumAgeForUse();
+        this.recommendedForUseMinimumAge = pAbstractVaccine.getRecommendedMinimumAgeForUse();
+        this.recommendedForUseMaximumAge = pAbstractVaccine.getRecommendedMaximumAgeForUse();
         this.minimumDateForUse = pAbstractVaccine.getMinimumDateForUse();
         this.maximumDateForUse = pAbstractVaccine.getMaximumDateForUse();
     }

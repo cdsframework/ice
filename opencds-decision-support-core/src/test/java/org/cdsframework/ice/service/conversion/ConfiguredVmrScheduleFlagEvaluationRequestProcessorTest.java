@@ -56,7 +56,7 @@ import tools.jackson.dataformat.xml.XmlMapper;
 class ConfiguredVmrScheduleFlagEvaluationRequestProcessorTest
 {
     private static final String KM_ID = "org.nyc.cir^ICE^1.0.0";
-    private static final String MODULE_CANONICAL = "http://cdsframework.org/PlanDefinition/ice-forecast|1.0.0";
+    private static final String MODULE_CANONICAL = "http://cdsframework.org/PlanDefinition/ice-forecast";
     private static final String SCHEDULE_FLAGS_OID = "2.16.840.1.113883.3.795.12.100.502";
     private static final XmlMapper XML_MAPPER = XmlMapper.xmlBuilder()
             .defaultUseWrapper(false)
